@@ -473,10 +473,14 @@ const SubScoresTable = ({ subScores, subLedger, totalScore, maxScore }: { subSco
   };
 
   const unconfirmedN = Object.values((subLedger || {}) as Record<string, { unconfirmed?: boolean }>).filter((r) => r?.unconfirmed).length;
+  // (2026-12-02 P20-1) 0.5 단위로 채점한 리포트(백엔드 FM_HALF_LEVEL=1)는 하위역량 행에 upper_partial 칸이 있다 — 그때만 0.5 단위 안내를 보여 준다.
+  const halfLevel = Object.values((subLedger || {}) as Record<string, object>).some((r) => !!r && 'upper_partial' in r);
   return (
     // A4 한 페이지를 채우는 여유로운 구성: 세로 간격 대폭 확대 + 역량명 폰트 상향
     <div className="mt-4 space-y-6">
-      <p className="fm-caption">하위역량은 행동 지표 Lv.1~4 를 점수 1.0~4.0 으로 표시합니다{unconfirmedN ? ` · 사례 미확인 ${unconfirmedN}건은 1.0 으로 기록` : ''}.</p>
+      <p className="fm-caption">{halfLevel
+        ? '하위역량은 행동 지표 Lv.1~4 를 점수 1.0~4.0 으로, 0.5 단위로 표시합니다. 윗 단계의 행동이 일부 확인되면 0.5 를 더하고 Lv.3+ 처럼 적습니다'
+        : '하위역량은 행동 지표 Lv.1~4 를 점수 1.0~4.0 으로 표시합니다'}{unconfirmedN ? ` · 사례 미확인 ${unconfirmedN}건은 1.0 으로 기록` : ''}.</p>
       {entries.map(([label, score]) => {
         const row = subLedger?.[label];
         // (2026-11-02 P2-3) 근거 미확보 칸은 1.0 으로 기록되고 '사례 미확인' 으로 표시한다(빈칸 없음).
