@@ -24,7 +24,12 @@ type Course = {
   course?: string; subtitle?: string; sub_competency?: string; level?: number; score?: number;
   reason_overview?: string; reason_bullets?: string[]; bei_citation?: string; vod_url?: string;
 };
-export type CourseRecommendation = { intro?: string; growth?: Course[]; strength?: Course | null };
+// strengths: 0.5 단위로 채점한 리포트(백엔드 FM_HALF_LEVEL)의 강점 과정 목록(점수 3.5 이상, 높은 순, 최대 3개). 없으면(옛 리포트) strength 하나를 쓴다.
+// strength_empty_note: 그 경로에서 강점 과정이 빌 때 백엔드가 내려 주는 안내 문구.
+export type CourseRecommendation = {
+  intro?: string; growth?: Course[]; strength?: Course | null;
+  strengths?: Course[] | null; strength_empty_note?: string | null;
+};
 
 const text = (v: unknown): string => {
   if (typeof v === 'string') return v.trim();
@@ -122,7 +127,12 @@ export default function ReportNextStep({
   const ranked = rank(competencies, radar, details);
   const strength = ranked.length >= 2 ? ranked[0] : null;
   const growth = ranked.length >= 2 ? ranked[ranked.length - 1] : null;
-  const courses: Course[] = courseRec ? [...(courseRec.growth ?? []), ...(courseRec.strength ? [courseRec.strength] : [])] : [];
+  // 강점 과정: 목록(strengths)이 있으면 그것을, 없으면 종전의 strength 하나
+  const strengthCourses: Course[] = courseRec
+    ? (Array.isArray(courseRec.strengths) ? courseRec.strengths : (courseRec.strength ? [courseRec.strength] : []))
+    : [];
+  const courses: Course[] = courseRec ? [...(courseRec.growth ?? []), ...strengthCourses] : [];
+  const strengthEmptyNote = courseRec && strengthCourses.length === 0 ? (courseRec.strength_empty_note ?? '') : '';
 
   // 과정이 위 두 역량 중 어디와 이어지는지
   const linkOf = (c: Course): { label: string; cls: string } => {
@@ -162,6 +172,7 @@ export default function ReportNextStep({
         {courses.length > 0 ? (
           <>
             {courseRec?.intro && <p className="intro">{courseRec.intro}</p>}
+            {strengthEmptyNote && <p className="empty">{strengthEmptyNote}</p>}
           </>
         ) : (
           <p className="empty">
