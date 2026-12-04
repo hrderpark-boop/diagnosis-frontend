@@ -246,6 +246,9 @@ export interface TranscriptMessage {
   content: string;
   chapter: string | null;
   created_at: string | null;
+  // (2026-12-04 P24-1) 버튼으로 고른 입력(휴식 안내의 '계속 진행하기' 등) — 말이 아니라 선택
+  kind?: 'choice';
+  choice_label?: string;
 }
 
 export interface SessionTranscript {

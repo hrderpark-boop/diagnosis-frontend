@@ -11,6 +11,7 @@ import { fetchTranscript, SessionTranscript, TranscriptMessage } from '@/lib/adm
  *  - 대상자(role=user)  : 우측 연한 네이비(tint) 말풍선
  *  - AI 코치(role=model): 좌측 연회색(mute) 말풍선
  * 시스템 마커([CHAPTER_COMPLETE] 등)는 표시 전에 제거한다.
+ *  - 버튼 선택(kind=choice): 가운데 작은 알약 — "대상자 선택 · 계속 진행하기"
  */
 
 // 백엔드가 원문을 보존해 보내므로, 표시 직전 시스템 마커를 정리한다.
@@ -108,6 +109,19 @@ export default function TranscriptModal({ sessionId, open, onClose }: Transcript
               {messages.map((m, i) => {
                 const isUser = m.role === 'user';
                 const text = cleanContent(m.content);
+                // (2026-12-04 P24-1) 버튼으로 고른 입력 — 대상자의 말이 아니라 선택으로 표시한다(코치 말로 읽히지 않게)
+                if (m.kind === 'choice') {
+                  return (
+                    <div key={i} className="flex justify-center">
+                      <span
+                        className="rounded-full px-3 py-1 text-xs"
+                        style={{ background: '#fff', color: 'var(--fa-gray)', boxShadow: 'inset 0 0 0 1px var(--fa-line)' }}
+                      >
+                        대상자 선택 · {m.choice_label || '계속 진행하기'}
+                      </span>
+                    </div>
+                  );
+                }
                 return (
                   <div key={i} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                     <div className={`flex max-w-[80%] items-end gap-2 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>

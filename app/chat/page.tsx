@@ -25,6 +25,9 @@ const PAUSE_LATER_MESSAGE = "오늘은 여기서 잠시 쉴게요.";
 interface Message {
   role: 'user' | 'model';
   content: string;
+  // (2026-12-04 P24-1) 버튼으로 고른 입력(휴식 안내의 '계속 진행하기' 등) — 말풍선이 아니라 선택으로 보여 준다. 서버 /state 도 같은 표식을 내려 준다.
+  kind?: 'choice';
+  choice_label?: string;
 }
 
 // ----------------------------------------------------------------------
@@ -203,12 +206,14 @@ function ChatContent() {
   }, [input]);
 
   // 4. 메시지 전송 (override 를 주면 입력창 대신 그 텍스트로 전송 — 계속하기/다음챕터 버튼용)
-  const sendMessage = async (override?: string, opts?: { retry?: boolean }) => {
+  const sendMessage = async (override?: string, opts?: { retry?: boolean; choiceLabel?: string }) => {
     const userMsg = (override ?? input).trim();
     // 영구 종료(3-Strike/완료) 후에는 어떤 경로(엔터·버튼·override)로도 전송 차단.
     if (!userMsg || isLoading || isTerminated) return;
     // 재시도는 이미 화면에 있는 사용자 말풍선을 다시 붙이지 않는다(서버에는 저장되지 않았던 문장).
-    if (!opts?.retry) setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+    if (!opts?.retry) setMessages(prev => [...prev, opts?.choiceLabel
+      ? { role: 'user', content: userMsg, kind: 'choice', choice_label: opts.choiceLabel }
+      : { role: 'user', content: userMsg }]);
     setLlmError(null);
     if (override === undefined) setInput("");
     // 첫 메시지 = 새 세션이 실질적으로 시작됨 → 되돌리기 후보·재개 안내 정리
@@ -522,7 +527,12 @@ function ChatContent() {
                 </div>
               )}
               {messages.map((msg, idx) => (
-                msg.role === 'user' ? (
+                msg.kind === 'choice' ? (
+                  // (2026-12-04 P24-1) 버튼으로 고른 입력 — 리더의 말이 아니라 선택으로 표시한다
+                  <div key={idx} className="fm-chat-sysrow">
+                    <span className="fm-chip tint">리더님 선택 · {msg.choice_label || '계속 진행하기'}</span>
+                  </div>
+                ) : msg.role === 'user' ? (
                   <div key={idx} className="fm-chat-msg me">
                     <div className="body">
                       <div className="fm-chat-bubble">{msg.content}</div>
@@ -612,7 +622,7 @@ function ChatContent() {
                 <div className="btns">
                   <button
                     type="button"
-                    onClick={() => { setNeedsDecision(false); setDecisionKind(null); sendMessage("괜찮아요, 계속 진행할게요."); }}
+                    onClick={() => { setNeedsDecision(false); setDecisionKind(null); sendMessage("괜찮아요, 계속 진행할게요.", { choiceLabel: '이어서 하기' }); }}
                     disabled={isLoading || isFinishing}
                     className="fm-btn sm"
                   >
@@ -632,7 +642,7 @@ function ChatContent() {
                 <div className="btns">
                   <button
                     type="button"
-                    onClick={() => { setNeedsDecision(false); sendMessage("괜찮아요, 계속 진행할게요."); }}
+                    onClick={() => { setNeedsDecision(false); sendMessage("괜찮아요, 계속 진행할게요.", { choiceLabel: '계속 진행하기' }); }}
                     disabled={isLoading}
                     className="fm-btn sm"
                   >
