@@ -60,6 +60,27 @@ type SelfViewRow = {
 };
 
 // ----------------------------------------------------------------------
+// [PDF 캡처 - 복제본 속 그래프(<svg>) 크기 되돌리기]
+// ----------------------------------------------------------------------
+// (2026-12-09 P25) html2canvas 는 <svg> 를 그림으로 바꾸려고, 복제할 때 '지금 창'에서 계산된 스타일을 전부 인라인으로 박는다
+//   (html2canvas 1.4.1 DocumentCloner.cloneNode: isSVGElementNode → copyCSSStyles). 맨 바깥 <svg> 의 width·height·margin 도
+//   지금 창의 px 값으로 박혀서, 캡처 폭을 고정한 복제본(1280px 가상 창, 266cbf8)에서도 지금 창 크기가 그대로 남는다.
+//   → 좁은 창(767px 이하 한 단 배치)에서 저장하면 역량 밸런스 그림이 칸보다 커져 양옆 글자가 잘리고(12/09 운영 PDF: 그림 높이로 역산하면 폭 약 740px 창 — 추정),
+//     세부 역량 그림은 480px 로 남아 오른쪽 목록(수준 표시)을 칸 밖으로 밀어냈다.
+//   배치에 따라 달라지는 값만 지워 복제본의 배치(클래스·속성)를 따르게 한다. 색·글꼴 같은 나머지 인라인 값은 그림 변환에 필요하므로 둔다.
+const PDF_SVG_BOX_PROPS = [
+  'width', 'height', 'inline-size', 'block-size',
+  'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'margin-inline-start', 'margin-inline-end', 'margin-block-start', 'margin-block-end',
+];
+const resetClonedSvgBox = (root: HTMLElement) => {
+  root.querySelectorAll<SVGSVGElement>('svg').forEach((svg) => {
+    if (svg.parentElement?.closest('svg')) return;   // 맨 바깥 <svg> 만(안쪽은 viewBox 좌표계)
+    PDF_SVG_BOX_PROPS.forEach((p) => svg.style.removeProperty(p));
+  });
+};
+
+// ----------------------------------------------------------------------
 // [MAIN RADAR CHART - 메인 역량 밸런스]
 // ----------------------------------------------------------------------
 const RadarChart = ({
@@ -792,6 +813,8 @@ function ReportContent() {
               scale: CAPTURE_SCALE, backgroundColor: '#ffffff', useCORS: true, logging: false,
               windowWidth: PDF_CAPTURE_WINDOW_WIDTH, windowHeight: Math.max(window.innerHeight, 900),
               onclone: (_doc: Document, el: HTMLElement) => {
+                // (2026-12-09 P25) 복제본 그래프 크기 되돌리기 — 높이·나눌 지점을 재기 전에 먼저 한다.
+                resetClonedSvgBox(el);
                 const cb = el.getBoundingClientRect();
                 cloneHeight = cb.height;
                 cloneBreakTops = Array.from(el.querySelectorAll<HTMLElement>('[data-pdf-break]')).map((b) => b.getBoundingClientRect().top - cb.top);
