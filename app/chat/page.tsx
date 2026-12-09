@@ -20,6 +20,23 @@ const PAUSE_MESSAGE = "잠시 쉬었다가 다시 할게요.";
 const PAUSE_LATER_MESSAGE = "오늘은 여기서 잠시 쉴게요.";
 
 // ----------------------------------------------------------------------
+// [상수] (2026-12-09 P25) 응답 지연·끊김 안내의 시간 기준.
+//   코치 턴 실측(Sonnet 코치 시뮬 131턴): p50 3.0초 · p95 7.6초 · 가장 긴 턴 9.4초(사례를 넘어가는 턴).
+//   백엔드의 LLM 호출 하나 제한은 90초(LLM_HTTP_TIMEOUT_MS).
+// ----------------------------------------------------------------------
+const SLOW_NOTICE_MS = 20_000;      // 이만큼 응답이 없으면 안내 + [다시 시도]. 요청은 끊지 않고 "생각 중"도 그대로 둔다(가장 긴 턴의 2배)
+const SUBMIT_TIMEOUT_MS = 100_000;  // 이만큼이면 요청을 끊는다(백엔드 LLM 제한 90초 + 여유). 그 전에 늦게 온 응답은 그대로 받는다
+const STATE_TIMEOUT_MS = 15_000;    // 상태 조회(/state · /turn_stage) 제한 — 평소 1초 안쪽
+const RECHECK_EVERY_MS = 3_000;     // 서버가 그 턴을 아직 돌리고 있을 때 다시 보는 간격
+const RECHECK_WINDOW_MS = 60_000;   // 다시 보기를 이어 가는 시간
+const STALL_NOTES = {
+  slow: '응답이 늦어지고 있습니다. 조금 더 기다리시거나 다시 시도해 주십시오.',
+  failed: '응답을 받지 못했습니다. 입력하신 답변은 그대로 있습니다.',
+  offline: '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주십시오.',
+  busy: '아직 답변을 만들고 있습니다. 잠시 뒤 다시 시도해 주십시오.',
+};
+
+// ----------------------------------------------------------------------
 // [타입 정의]
 // ----------------------------------------------------------------------
 interface Message {
@@ -28,6 +45,46 @@ interface Message {
   // (2026-12-04 P24-1) 버튼으로 고른 입력(휴식 안내의 '계속 진행하기' 등) — 말풍선이 아니라 선택으로 보여 준다. 서버 /state 도 같은 표식을 내려 준다.
   kind?: 'choice';
   choice_label?: string;
+}
+
+// (2026-12-09 P25) 응답이 늦거나 끊긴 턴 — 보낸 답과, 보내기 직전 화면의 마지막 코치 말(서버 기록과 맞춰 볼 때 쓴다).
+interface StalledTurn {
+  text: string;
+  prevCoach: string | null;
+  choiceLabel?: string;
+  phase: 'slow' | 'failed';   // slow = 요청이 살아 있고 아직 기다리는 중 · failed = 요청이 끊겼다(시간 초과·연결 끊김)
+  note: string;
+}
+
+// GET /state 응답에서 이 화면이 쓰는 것
+interface SessionState {
+  messages?: Message[];
+  completed_topics?: string[];
+  status?: string;
+  is_completed?: boolean;
+  has_next_chapter?: boolean;
+  next_topic?: string | null;
+  needs_user_decision?: boolean;
+  decision_kind?: string | null;
+}
+
+// 서버 기록에 이 답과 그 뒤의 코치 말이 이미 있는가 — 있으면 다시 보내지 않는다(같은 답이 두 번 들어가지 않게).
+//   서버는 리더 답과 코치 말을 한 묶음으로 저장한다. 그래서 '기록의 마지막 리더 답 = 이 답'이고 그 뒤에 코치 말이 있으면 처리된 턴이다.
+//   예외: 바로 앞 턴의 답이 이번 답과 글자까지 같을 때 — 그 답 뒤의 코치 말이 '보내기 전에 화면에 있던 마지막 코치 말'이면 앞 턴의 기록이다.
+function turnOnServer(serverMsgs: Message[], sent: { text: string; prevCoach: string | null }): boolean {
+  let i = -1;
+  for (let k = serverMsgs.length - 1; k >= 0; k--) {
+    if (serverMsgs[k].role === 'user') { i = k; break; }
+  }
+  if (i < 0 || (serverMsgs[i].content || '').trim() !== sent.text) return false;
+  const after = serverMsgs[i + 1];
+  if (!after || after.role !== 'model') return false;
+  if (sent.prevCoach !== null) {
+    const prev = sent.prevCoach.trim();
+    const before = i >= 1 ? (serverMsgs[i - 1].content || '').trim() : null;
+    if ((after.content || '').trim() === prev && before !== prev) return false;
+  }
+  return true;
 }
 
 // ----------------------------------------------------------------------
@@ -127,6 +184,10 @@ function ChatContent() {
   const [decisionKind, setDecisionKind] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
   const [connError, setConnError] = useState(false); // 네트워크 오류 → '다시 시도(Sync)'
+  // (2026-12-09 P25) 코치 응답이 늦거나 끊긴 턴 — 안내 + [다시 시도]. 종전에는 시간 제한이 없어 응답이 오지 않으면 "생각 중"에서 끝없이 기다렸다.
+  const [stalled, setStalled] = useState<StalledTurn | null>(null);
+  const sendSeqRef = useRef(0);                             // 가장 최근의 전송·확인 번호 — 끊긴 옛 요청의 뒤처리가 새 대기 표시를 끄지 않게
+  const abortRef = useRef<AbortController | null>(null);    // 지금 기다리는 전송 요청([다시 시도]가 끊는다)
   // (라이트) 모바일 바텀시트 열림 여부. 표시 전용 UI 상태
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -144,25 +205,29 @@ function ChatContent() {
   // 서버에서 세션 상태를 한 번에 다시 불러오는 동기화(Sync) 함수.
   //  - 세션 복구 시, 그리고 네트워크 오류 후 '다시 시도' 버튼에서 재사용.
   //  - status/paused/다음역량 정보까지 받아 현재 단계를 명확히 반영한다.
+  // 서버 상태(GET /state)를 화면에 옮긴다 — 세션 복구·'다시 시도(상태 동기화)'·응답이 끊긴 턴의 [다시 시도]가 같이 쓴다.
+  const applyState = (d: SessionState) => {
+    if (d.messages && d.messages.length > 0) {
+      setMessages(d.messages);
+    } else if (initialMsg) {
+      setMessages([{ role: 'model', content: initialMsg }]);
+    }
+    // 배지는 합집합으로 누적 (덮어쓰기로 사라지는 것 방지)
+    setCompletedTopics(prev => Array.from(new Set([...prev, ...(d.completed_topics || [])])));
+    setSessionStatus(d.status || 'in_progress');
+    setHasNextChapter(!!d.has_next_chapter);
+    setNextTopic(d.next_topic || null);
+    setNeedsDecision(!!d.needs_user_decision);
+    setDecisionKind(d.decision_kind || null);
+  };
+
   const syncState = async (opts?: { silent?: boolean }): Promise<boolean> => {
     if (!sessionId) return false;
     if (!opts?.silent) setIsLoading(true);
     try {
-      const res = await apiClient.get(`/diagnoses/${sessionId}/state`);
-      const d = res.data;
-
-      if (d.messages && d.messages.length > 0) {
-        setMessages(d.messages);
-      } else if (initialMsg) {
-        setMessages([{ role: 'model', content: initialMsg }]);
-      }
-      // 배지는 합집합으로 누적 (덮어쓰기로 사라지는 것 방지)
-      setCompletedTopics(prev => Array.from(new Set([...prev, ...(d.completed_topics || [])])));
-      setSessionStatus(d.status || 'in_progress');
-      setHasNextChapter(!!d.has_next_chapter);
-      setNextTopic(d.next_topic || null);
-      setNeedsDecision(!!d.needs_user_decision);
-      setDecisionKind(d.decision_kind || null);
+      // (2026-12-09 P25) 조회에 시간 제한 — 응답이 오지 않으면 아래 오류 안내('다시 시도')로 간다(종전에는 끝없이 기다렸다)
+      const res = await apiClient.get(`/diagnoses/${sessionId}/state`, { timeout: STATE_TIMEOUT_MS });
+      applyState(res.data);
       setConnError(false); // 동기화 성공 → 오류 상태 해제
       return true;
     } catch (error: any) {
@@ -195,7 +260,8 @@ function ChatContent() {
   // 2. 스크롤 자동 이동
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+    // (2026-12-09 P25) 지연 안내 막대가 뜨면 대화 영역이 줄어든다 — "생각 중" 줄이 가려지지 않게 그때도 맨 아래로
+  }, [messages, isLoading, stalled]);
 
   // 3. 입력창 자동 높이 조절
   useEffect(() => {
@@ -206,15 +272,23 @@ function ChatContent() {
   }, [input]);
 
   // 4. 메시지 전송 (override 를 주면 입력창 대신 그 텍스트로 전송 — 계속하기/다음챕터 버튼용)
-  const sendMessage = async (override?: string, opts?: { retry?: boolean; choiceLabel?: string }) => {
+  //   force = 응답이 끊긴 턴의 [다시 시도]가 서버 기록을 맞춰 본 뒤 다시 보내는 길(대기 표시가 이미 켜져 있다)
+  const sendMessage = async (override?: string, opts?: { retry?: boolean; choiceLabel?: string; force?: boolean; prevCoach?: string | null }) => {
     const userMsg = (override ?? input).trim();
     // 영구 종료(3-Strike/완료) 후에는 어떤 경로(엔터·버튼·override)로도 전송 차단.
-    if (!userMsg || isLoading || isTerminated) return;
+    //   응답이 끊긴 턴이 풀리기 전에는 새 답을 보내지 않는다(그 턴이 서버에서 처리됐는지 모르는 채로 다음 답이 들어가지 않게).
+    if (!userMsg || isTerminated || (!opts?.force && (isLoading || stalled))) return;
+    // 보내기 직전 화면의 마지막 코치 말 — 응답이 끊겼을 때 서버 기록과 맞춰 볼 기준
+    const prevCoach = opts?.prevCoach !== undefined
+      ? opts.prevCoach
+      : ([...messages].reverse().find((m) => m.role === 'model')?.content ?? null);
+    const turn = { text: userMsg, prevCoach, choiceLabel: opts?.choiceLabel };
     // 재시도는 이미 화면에 있는 사용자 말풍선을 다시 붙이지 않는다(서버에는 저장되지 않았던 문장).
     if (!opts?.retry) setMessages(prev => [...prev, opts?.choiceLabel
       ? { role: 'user', content: userMsg, kind: 'choice', choice_label: opts.choiceLabel }
       : { role: 'user', content: userMsg }]);
     setLlmError(null);
+    setStalled(null);
     if (override === undefined) setInput("");
     // 첫 메시지 = 새 세션이 실질적으로 시작됨 → 되돌리기 후보·재개 안내 정리
     setResumedNotice(false);
@@ -225,12 +299,21 @@ function ChatContent() {
     setJustCompletedTopic(false);
     setNeedsDecision(false);
 
+    // (2026-12-09 P25) 응답 지연: SLOW_NOTICE_MS 뒤 안내 + [다시 시도](요청은 그대로 기다린다), SUBMIT_TIMEOUT_MS 에 요청을 끊는다.
+    const seq = ++sendSeqRef.current;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const slowTimer = setTimeout(() => {
+      if (sendSeqRef.current === seq) setStalled({ ...turn, phase: 'slow', note: STALL_NOTES.slow });
+    }, SLOW_NOTICE_MS);
+
     try {
       const res = await apiClient.post(`/diagnoses/submit_message`, {
         session_id: sessionId,
         diagnosis_id: diagnosisId,
         content: userMsg
-      });
+      }, { signal: ctrl.signal, timeout: SUBMIT_TIMEOUT_MS });
+      setStalled(null);   // 늦게라도 응답이 왔다 → 지연 안내를 거둔다
 
       // (2026-09-22) LLM 실패 턴: 서버가 이 턴을 통째로 되돌렸다(상태 전진 없음). 코치 말풍선 없이 시스템 안내만.
       if (res.data.llm_error === true) {
@@ -295,16 +378,84 @@ function ChatContent() {
       }
 
     } catch (error: any) {
+      // [다시 시도]가 끊은 요청 — 뒤처리는 retryStalled 가 한다
+      if (error?.code === 'ERR_CANCELED') return;
       console.error("Chat Error:", error);
+      if (!error.response) {
+        // (2026-12-09 P25) 응답 없음(시간 초과·연결 끊김): 서버가 이 턴을 처리했는지 알 수 없다 → 안내 + [다시 시도].
+        //   [다시 시도]는 서버 기록부터 맞춰 본다(retryStalled). 말풍선은 그대로 둔다.
+        setStalled({ ...turn, phase: 'failed', note: STALL_NOTES.failed });
+        return;
+      }
+      setStalled(null);
       if (error.response?.status === 500) {
         setMessages(prev => [...prev, { role: 'model', content: "서버 내부 오류가 발생했습니다. 잠시 후 아래 '다시 시도'로 상태를 동기화해 주세요." }]);
       }
-      // 네트워크 통신 오류 → 상태 동기화(Sync)를 유도하는 '다시 시도' 배너 노출
+      // 서버가 오류로 답한 경우(4xx·5xx) → 상태 동기화(Sync)를 유도하는 '다시 시도' 배너 노출
       setConnError(true);
     } finally {
+      clearTimeout(slowTimer);
+      // 이 요청이 가장 최근 것일 때만 대기 표시를 끈다([다시 시도]가 끊은 옛 요청이 새 확인의 표시를 끄지 않게)
+      if (sendSeqRef.current === seq) {
+        setIsLoading(false);
+        setIsSending(false);
+      }
+    }
+  };
+
+  // (2026-12-09 P25) 응답이 늦거나 끊긴 턴의 [다시 시도].
+  //   그냥 다시 보내면, 서버는 이미 처리했는데 응답만 끊긴 경우 같은 답이 두 번 들어간다. 그래서
+  //   ① 아직 기다리는 요청이 있으면 끊고 ② 서버에 그 턴이 돌고 있는지(/turn_stage)와 기록(/state)을 본 뒤
+  //   ③ 기록에 이 답과 코치 말이 있으면 그것을 그리고 ④ 아직 돌고 있으면 잠시 뒤 다시 보고 ⑤ 둘 다 아니면 그때 같은 답을 다시 보낸다.
+  const retryStalled = async () => {
+    const st = stalled;
+    if (!st || !sessionId) return;
+    const seq = ++sendSeqRef.current;
+    abortRef.current?.abort();
+    setStalled(null);
+    setIsLoading(true);
+    setIsSending(true);
+    const giveUp = (note: string) => {
+      if (sendSeqRef.current !== seq) return;
+      setStalled({ ...st, phase: 'failed', note });
       setIsLoading(false);
       setIsSending(false);
+    };
+    const deadline = Date.now() + RECHECK_WINDOW_MS;
+    try {
+      for (;;) {
+        // 순서: 돌고 있는 턴이 있는지 먼저, 기록은 그 뒤 — 거꾸로 보면 두 조회 사이에 턴이 끝났을 때 '기록에 없고 돌지도 않는다'로 잘못 읽는다.
+        //   /turn_stage 가 오류로 답하면(옛 서버 등) 돌고 있는 턴이 없는 것으로 본다. 응답이 없으면 아래 catch 로 간다.
+        const stage: string = await apiClient
+          .get(`/diagnoses/${sessionId}/turn_stage`, { timeout: STATE_TIMEOUT_MS })
+          .then((r) => r.data?.stage || 'idle')
+          .catch((e) => { if (e?.response) return 'idle'; throw e; });
+        const d: SessionState = (await apiClient.get(`/diagnoses/${sessionId}/state`, { timeout: STATE_TIMEOUT_MS })).data;
+        if (sendSeqRef.current !== seq) return;
+        if (turnOnServer(d.messages || [], st)) {
+          // 서버가 이미 처리한 턴 — 다시 보내지 않고 서버의 코치 말을 그린다
+          applyState(d);
+          // 응답으로 받았다면 켰을 표시들을 /state 로 되살린다: 종료 잠금 · 영역을 방금 마쳤을 때의 '다음 챕터로 이동' · 마지막 영역 뒤의 완료 창
+          if (d.status === 'completed' || d.status === 'aborted') setIsTerminated(true);
+          const topicJustDone = (d.completed_topics || []).some((t) => !completedTopics.includes(t));
+          setJustCompletedTopic(topicJustDone && !!d.has_next_chapter && (d.status || 'in_progress') === 'in_progress');
+          if (d.is_completed && !d.has_next_chapter) setTimeout(() => setShowFinale(true), 1200);
+          setIsLoading(false);
+          setIsSending(false);
+          return;
+        }
+        if (stage === 'idle') break;
+        if (Date.now() >= deadline) { giveUp(STALL_NOTES.busy); return; }
+        await new Promise((r) => setTimeout(r, RECHECK_EVERY_MS));
+        if (sendSeqRef.current !== seq) return;
+      }
+    } catch (e) {
+      console.error("Retry check failed:", e);
+      giveUp(STALL_NOTES.offline);
+      return;
     }
+    // 서버에 이 턴의 기록이 없고 돌고 있지도 않다 → 같은 답을 다시 보낸다(화면의 말풍선은 그대로)
+    await sendMessage(st.text, { retry: true, force: true, choiceLabel: st.choiceLabel, prevCoach: st.prevCoach });
   };
 
   // '진단 계속하기' / '다음 챕터로 이동' — 계속 진행 의사를 전송해 흐름 재개
@@ -393,6 +544,10 @@ function ChatContent() {
   //   채팅창에 "네"를 치는 대신 버튼으로만 선택하게 한다(백엔드는 텍스트가 와도 안내만 돌려주는 이중 방어).
   //   버튼들은 sendMessage(override) 로 보내므로 잠금과 무관하게 동작한다.
   const awaitingChoice = !connError && sessionStatus !== 'paused' && justCompletedTopic;
+  // (2026-12-09 P25) 응답이 끊긴 턴이 풀리기 전에는 입력을 잠그고 [다시 시도]로만 진행한다(안내 막대와 입력창 문구가 함께 뜬다)
+  const awaitingRetry = !connError && stalled?.phase === 'failed';
+  // 휴식 제안의 선택 대기(계속 진행하기 / 다음에 하기) — 아래 안내 막대와 같은 조건
+  const pauseChoiceOpen = !connError && sessionStatus !== 'paused' && needsDecision && decisionKind !== 'finish_or_continue';
 
   // 1D 시각: 현재 챕터 번호/이름(진행 목록과 같은 파생값 — 로직 변경 아님)
   const currentTopicIdx = allTopics.findIndex((t) => !completedTopics.includes(t));
@@ -541,6 +696,14 @@ function ChatContent() {
                       <svg viewBox="0 0 256 256" fill="currentColor"><path d="M229.19,213c-15.81-27.32-40.63-46.49-69.47-54.62a70,70,0,1,0-63.44,0C67.44,166.5,42.62,185.67,26.81,213a6,6,0,1,0,10.38,6C56.4,185.81,90.34,166,128,166s71.6,19.81,90.81,53a6,6,0,1,0,10.38-6ZM70,96a58,58,0,1,1,58,58A58.07,58.07,0,0,1,70,96Z" /></svg>
                     </div>
                   </div>
+                ) : !(msg.content || '').trim() ? (
+                  // (2026-12-09 P25) 내용이 빈 코치 말 — 빈 말풍선을 그리지 않는다. 휴식 제안 턴(선택 대기)의 마지막 자리면 안내 한 줄을 대신 놓는다
+                  //   (40분 휴식 제안 턴의 코치 말이 비어서 내려와, 빈 말풍선만 보이고 코치가 무엇을 제안했는지 화면에 없었다).
+                  idx === messages.length - 1 && pauseChoiceOpen ? (
+                    <div key={idx} className="fm-chat-sysrow">
+                      <span className="fm-chip tint">잠시 쉬어 가시겠습니까? 아래에서 선택해 주십시오.</span>
+                    </div>
+                  ) : null
                 ) : (
                   <div key={idx} className="fm-chat-msg coach">
                     <div className="fm-ph">
@@ -603,6 +766,19 @@ function ChatContent() {
               </div>
             </div>
           )}
+          {/* (2026-12-09 P25) 코치 응답이 늦거나 끊겼을 때: 안내 + [다시 시도](서버 기록을 먼저 맞춰 본 뒤 필요할 때만 다시 보낸다) */}
+          {!connError && stalled && (
+            <div className="fm-chat-status" role="status">
+              <div className="inner">
+                <span>{stalled.note}</span>
+                <div className="btns">
+                  <button type="button" onClick={retryStalled} className="fm-btn sm">
+                    다시 시도
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {!connError && sessionStatus === 'paused' && (
             <div className="fm-chat-status">
               <div className="inner">
@@ -635,7 +811,7 @@ function ChatContent() {
               </div>
             </div>
           )}
-          {!connError && sessionStatus !== 'paused' && needsDecision && decisionKind !== 'finish_or_continue' && (
+          {pauseChoiceOpen && (
             <div className="fm-chat-status">
               <div className="inner">
                 <span>코치가 오늘은 쉬어가는 것을 제안했어요. 어떻게 할까요?</span>
@@ -690,13 +866,13 @@ function ChatContent() {
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder={awaitingChoice ? "위 버튼으로 다음 단계를 선택해 주세요" : "답변을 입력하세요"}
+                      placeholder={awaitingRetry ? "위의 '다시 시도'를 눌러 주십시오" : awaitingChoice ? "위 버튼으로 다음 단계를 선택해 주세요" : "답변을 입력하세요"}
                       aria-label="메시지"
                       rows={1}
-                      disabled={isTerminated || awaitingChoice}
+                      disabled={isTerminated || awaitingChoice || awaitingRetry}
                       className="custom-scrollbar"
                     />
-                    <button type="button" onClick={() => sendMessage()} disabled={isLoading || isTerminated || awaitingChoice || !input.trim()} aria-label="보내기" className="fm-chat-send">
+                    <button type="button" onClick={() => sendMessage()} disabled={isLoading || isTerminated || awaitingChoice || awaitingRetry || !input.trim()} aria-label="보내기" className="fm-chat-send">
                       <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 14.5v-11M4.5 8l4.5-4.5L13.5 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     </button>
                   </div>
