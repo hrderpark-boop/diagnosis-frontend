@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import { Download, Loader2 } from 'lucide-react';
 import AdminLayout, { AdminPageHead } from '@/components/layouts/AdminLayout';
 import ScopeFilter, { useScope } from '@/components/admin/ScopeFilter';
+import { ScaleMetaNote } from '@/components/admin/ScaleNote';
 import {
   fetchEducationSummary, fetchEducationCatalog, fetchCurriculum, downloadCurriculumExcel,
   EducationSummary, EducationCatalog, CatalogCourse,
@@ -58,15 +59,17 @@ type View = 'tailored' | 'pool';
 // 맞춤 체계도 구분 이름(필수·선택·강점 확산)
 const TIER_LABEL: Record<CurriculumTier, string> = { required: '필수', elective: '선택', strength: '강점' };
 const TIER_LONG: Record<CurriculumTier, string> = { required: '필수 과정', elective: '선택 과정', strength: '강점 확산 과정' };
-// 레벨 분포 막대 색: Lv.1(가장 진한 네이비) → Lv.4(밝은 파랑)
-const LEVEL_COLORS = ['#1C2B4A', '#2E4A85', '#4F86F7', '#8FB2FB'];
+// 레벨 분포 막대 색: Lv.1(가장 진한 네이비) → Lv.4(밝은 파랑) · (P26-6) 5점 척도 집계에는 Lv.5 가 하나 더 있다
+const LEVEL_COLORS = ['#1C2B4A', '#2E4A85', '#4F86F7', '#8FB2FB', '#C9DAFD'];
+/** 분포에 든 단계 — 5점 척도로 구성한 체계도는 dist 에 '5' 칸이 있다. 없으면 종전대로 Lv.1~4 */
+const levelKeys = (dist: Record<string, number>) => ('5' in dist ? ['1', '2', '3', '4', '5'] : ['1', '2', '3', '4']);
 
-/** 하위역량의 레벨 분포 막대(Lv.1~4) */
+/** 하위역량의 레벨 분포 막대(Lv.1~4, 5점 척도 집계는 Lv.1~5) */
 function LevelBar({ dist, measured }: { dist: Record<string, number>; measured: number }) {
   return (
-    <div className="fa-edu-lvbar" title={['1', '2', '3', '4'].map((k) => `Lv.${k} ${dist[k] || 0}명`).join(' · ')}>
+    <div className="fa-edu-lvbar" title={levelKeys(dist).map((k) => `Lv.${k} ${dist[k] || 0}명`).join(' · ')}>
       <div className="bar">
-        {['1', '2', '3', '4'].map((k, i) => {
+        {levelKeys(dist).map((k, i) => {
           const n = dist[k] || 0;
           return n > 0 ? <i key={k} style={{ width: `${(n / Math.max(1, measured)) * 100}%`, background: LEVEL_COLORS[i] }} /> : null;
         })}
@@ -171,7 +174,9 @@ function EducationMap() {
 
   const completed = summary?.completed ?? 0;
   const participants = summary?.participants ?? 0;
-  const pct = (n: number) => (completed > 0 ? Math.round((n / completed) * 100) : 0);
+  // (P26-6) 새 척도 집계(scale_meta 가 있을 때)에서는 분포의 분모가 새 척도 리포트 수다. 없으면 종전대로 진단 완료 인원
+  const distBase = summary?.scale_meta ? summary.scale_meta.scale5_reports : completed;
+  const pct = (n: number) => (distBase > 0 ? Math.round((n / distBase) * 100) : 0);
 
   // 맞춤 체계도 CSV: 역량, 하위역량, 구분, 트랙, 과정, 교육목표, 대상 인원, 근거
   const exportCurriculum = () => {
@@ -314,7 +319,7 @@ function EducationMap() {
                 <dd>
                   <LevelBar dist={pickedItem.row.dist} measured={pickedItem.row.measured} />
                   <span className="fa-muted" style={{ fontSize: 13 }}>
-                    {['1', '2', '3', '4'].map((k) => `Lv.${k} ${pickedItem.row.dist[k] || 0}명`).join(' · ')}
+                    {levelKeys(pickedItem.row.dist).map((k) => `Lv.${k} ${pickedItem.row.dist[k] || 0}명`).join(' · ')}
                   </span>
                 </dd>
               </div>
@@ -324,6 +329,8 @@ function EducationMap() {
       )}
 
       {error && <div className="fa-error" style={{ marginBottom: 20 }}>{error}</div>}
+      {/* (2026-12-10 P26-6) 새 척도 리포트만으로 집계했다는 안내 — 백엔드 스위치가 켜진 뒤에만 나온다 */}
+      <ScaleMetaNote meta={curriculum?.scale_meta ?? summary?.scale_meta ?? catalog?.scale_meta} style={{ marginBottom: 20 }} />
 
       {loading ? (
         <div className="fa-empty"><Loader2 className="inline h-5 w-5 animate-spin" /> 불러오는 중입니다…</div>
@@ -440,7 +447,7 @@ function EducationMap() {
           <>
           <div className="fa-grid2 even">
             <div className="fa-card pad">
-              <div className="fa-cap"><div><h3>강화 역량 분포</h3><p>진단 완료 {completed}명 중 가장 높게 나온 역량</p></div></div>
+              <div className="fa-cap"><div><h3>강화 역량 분포</h3>{summary.scale_meta ? <p>새 척도 리포트 {distBase}명 중 가장 높게 나온 역량</p> : <p>진단 완료 {completed}명 중 가장 높게 나온 역량</p>}</div></div>
               <div className="fa-edu-dist">
                 {summary.strength.map((r) => (
                   <div key={r.key} className="row">
@@ -607,8 +614,18 @@ function TailoredMap({ curriculum, companyId, orgUnitId, isMaster, label, compar
             <li>역량별 평균이 낮은 {r.focus_top ?? 2}개를 집중 역량으로 봅니다(평균 {r.focus_max_avg ?? 3}점 미만일 때, 조직을 고르면 회사 전체보다 낮을 때).</li>
             <li>필수: 집중 역량에서 Lv.1~3인 사람이 {pct(r.required_ratio)} 이상인 하위역량</li>
             <li>선택: Lv.1~3인 사람이 {pct(r.elective_ratio)} 이상인 하위역량</li>
-            <li>강점 확산(D): Lv.4인 사람이 {r.strength_min_n ?? 2}명 이상이고 {pct(r.strength_ratio)} 이상인 하위역량</li>
-            <li>트랙: 개선 대상 중 가장 많은 수준에 맞춥니다(Lv.1 A · Lv.2 B · Lv.3 C).</li>
+            {curriculum.scale === 5 ? (
+              <>
+                {/* (2026-12-10 P26-6) 5점 척도 리포트로 구성한 체계도의 규칙 */}
+                <li>강점: Lv.4 이상(4.0 이상)인 사람이 {r.strength_min_n ?? 2}명 이상이고 {pct(r.strength_ratio)} 이상인 하위역량(Lv.4 가 많으면 C, Lv.5 가 많으면 D)</li>
+                <li>트랙: 개선 대상 중 가장 많은 수준에 맞춥니다(Lv.1 A · Lv.2·Lv.3 B). 단계는 점수를 내림해 셉니다(3.5 는 Lv.3).</li>
+              </>
+            ) : (
+              <>
+                <li>강점 확산(D): Lv.4인 사람이 {r.strength_min_n ?? 2}명 이상이고 {pct(r.strength_ratio)} 이상인 하위역량</li>
+                <li>트랙: 개선 대상 중 가장 많은 수준에 맞춥니다(Lv.1 A · Lv.2 B · Lv.3 C).</li>
+              </>
+            )}
             <li>진단을 마친 사람이 {curriculum.min_reports}명 미만이면 체계도를 만들지 않습니다.</li>
           </ul>
         </div>

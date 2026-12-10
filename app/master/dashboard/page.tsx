@@ -12,6 +12,7 @@ import {
   fetchCompaniesOverview, fetchDailyStats, fetchDailyStatsRange, fetchOrgStats, startActing,
   CompanyOverviewRow, OrgLevel, OrgStatRow, OrgStats,
 } from '@/lib/adminApi';
+import { ScaleMetaNote } from '../../../components/admin/ScaleNote';
 import './master-dash.css';
 
 /**
@@ -187,6 +188,8 @@ function OrgDrill({ company }: { company: CompanyOverviewRow }) {
       ) : data && data.rows.length === 0 ? (
         <div className="fa-note">이 고객사에는 {LEVELS.find((l) => l.key === level)?.label} 단계 조직이 없습니다.</div>
       ) : (
+        <>
+        <ScaleMetaNote meta={data?.scale_meta} style={{ marginBottom: 12 }} />
         <div className="fa-tbl">
           <table className="fa-md-sub">
             <thead>
@@ -212,6 +215,7 @@ function OrgDrill({ company }: { company: CompanyOverviewRow }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </>
   );

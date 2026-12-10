@@ -13,6 +13,7 @@ import {
 } from '@/lib/adminApi';
 import { toKoreanCompetency } from '@/lib/competencyLabels';
 import { participantReportUrl } from '@/lib/adminRoutes';
+import { LegacyScaleLine } from '../../../../components/admin/ScaleNote';
 
 /**
  * 리포트 상세 + AI 피드백 교정 (Human-in-the-Loop).
@@ -292,7 +293,8 @@ export default function ReportEditPage() {
 
   const meta = [
     report.company_name || '소속 미지정',
-    `종합 ${Number(report.total_score).toFixed(1)}점`,
+    // (2026-12-10 P26-6) 5점 척도 리포트는 종합 점수 옆에 단계(내림)를 붙인다 — scale_info 가 없으면(옛 리포트) 종전 그대로
+    `종합 ${Number(report.total_score).toFixed(1)}점${report.scale_info?.scale === 5 && report.scale_info.overall ? `(${report.scale_info.overall.label} · 5점 척도)` : ''}`,
     report.created_at ? new Date(report.created_at).toLocaleDateString('ko-KR') : null,
   ].filter(Boolean).join(' · ');
 
@@ -356,6 +358,7 @@ export default function ReportEditPage() {
       {/* 알림 */}
       {error && <div className="fa-error fa-section" role="alert">{error}</div>}
       {success && <div className="fa-note fa-section" role="status">{success}</div>}
+      <LegacyScaleLine note={report.legacy_scale_note} block />
       {editing && (
         <div className="fa-note fa-section">
           교정 모드입니다. 수정한 내용은 <strong>[저장 및 확정]</strong>을 눌러야 반영되며,

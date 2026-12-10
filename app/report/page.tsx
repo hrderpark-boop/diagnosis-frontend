@@ -13,6 +13,7 @@ import jsPDF from 'jspdf';
 import './report.css';
 import { useRollingScores, finishReportMotion, buildCompareLevels, OrgCompare } from './reportMotion';
 import ReportNextStep from './ReportNextStep';
+import { ScaleInfo, isScale5, s5Caption, specificityOf } from '@/lib/scale5';
 
 // 미리보기(?demo=compare) 전용 추천 교육 예시. 실제 리포트에서는 백엔드 course_recommendation 만 쓴다.
 const DEMO_COURSE_RECOMMENDATION = {
@@ -311,7 +312,12 @@ const ScoreBreakdown = ({ breakdown, maxScore }: { breakdown: any, maxScore: num
   // → 숫자 범위와 시각적 비율의 인지 부조화 해소
   const fillRatio = (value: number, itemMax: number) =>
     Math.min(100, Math.max(0, (Math.abs(value) / itemMax) * 100));
-  const items = [
+  // (2026-12-10 P26-6) 5점 척도 리포트(산출 근거에 scale = 5): 영역 점수 = 하위역량 평균. 가점은 숫자 대신 '사례의 구체성' 으로만 보여 준다.
+  const s5 = breakdown.scale === 5;
+  const specificity: string | null = s5 ? (breakdown.specificity || specificityOf(breakdown.star_depth_bonus)) : null;
+  const items: { label: string; value: number; max: number; color: string; prefix?: string }[] = s5 ? [
+    { label: "하위역량 평균", value: breakdown.rubric_base, max: 5.0, color: "bg-fm-accent" },
+  ] : [
     { label: "행동 지표 평가", value: breakdown.rubric_base, max: 4.0, color: "bg-fm-accent" },
     { label: "STAR 깊이",  value: breakdown.star_depth_bonus, max: 0.5, color: "bg-fm-accent", prefix: "+" },
   ];
@@ -334,6 +340,12 @@ const ScoreBreakdown = ({ breakdown, maxScore }: { breakdown: any, maxScore: num
             </span>
           </div>
         ))}
+        {s5 && specificity && (
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-fm-gray-500 w-20 shrink-0">사례의 구체성</span>
+            <span className="text-xs font-bold text-fm-ink">{specificity}</span>
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <span className="text-xs font-semibold text-fm-ink tracking-wide" aria-label={confLabel}>{confLabel}</span>
         </div>
@@ -343,6 +355,19 @@ const ScoreBreakdown = ({ breakdown, maxScore }: { breakdown: any, maxScore: num
         </div>
       </div>
       {/* 주석(Footnote): 각 산출 항목의 의미 - 막대는 항목별 최대치 기준 비율 */}
+      {s5 ? (
+      <div className="mt-4 pt-3 border-t border-fm-gray-100 space-y-1.5">
+        <p className="text-[13px] text-fm-gray-500 leading-relaxed">
+          <span className="font-semibold text-fm-ink">하위역량 평균</span> : 이 영역에 속한 하위역량 점수(1.0~5.0)의 평균입니다. 영역 점수는 이 평균입니다.
+        </p>
+        <p className="text-[13px] text-fm-gray-500 leading-relaxed">
+          <span className="font-semibold text-fm-ink">사례의 구체성</span> : 답변에 상황·행동·결과가 얼마나 구체적으로 담겼는지를 높음·보통·낮음으로 표시합니다. 점수에는 반영되지 않습니다.
+        </p>
+        <p className="text-[13px] text-fm-gray-500 leading-relaxed">
+          <span className="font-semibold text-fm-ink">AI 판정 확신도</span> : AI가 근거를 얼마나 일관되게 판정했는지를 별(★ 1~3)로 표시합니다. 점수에는 반영되지 않습니다.
+        </p>
+      </div>
+      ) : (
       <div className="mt-4 pt-3 border-t border-fm-gray-100 space-y-1.5">
         <p className="text-[13px] text-fm-gray-500 leading-relaxed">
           <span className="font-semibold text-fm-ink">행동 지표 평가</span> : 진단을 통해 분석한 해당 역량의 발현이 행동으로 증명된 정도를 나타냅니다. (점수 범위 : 1.0~4.0)
@@ -357,6 +382,7 @@ const ScoreBreakdown = ({ breakdown, maxScore }: { breakdown: any, maxScore: num
           ※ 각 막대는 5.0 만점이 아닌 해당 항목의 최대치를 기준으로 표시됩니다.
         </p>
       </div>
+      )}
     </div>
   );
 };
@@ -469,7 +495,7 @@ const ReasoningProcess = ({ reasoning, gapAnalysis, evidenceList }: { reasoning:
 // ----------------------------------------------------------------------
 // [SUB SCORES TABLE] - 하위 지표 점수 테이블
 // ----------------------------------------------------------------------
-const SubScoresTable = ({ subScores, subLedger, totalScore, maxScore }: { subScores: any, subLedger?: any, totalScore: number, maxScore: number }) => {
+const SubScoresTable = ({ subScores, subLedger, totalScore, maxScore, scale5Caption }: { subScores: any, subLedger?: any, totalScore: number, maxScore: number, scale5Caption?: string }) => {
   if (!subScores || Object.keys(subScores).length === 0) return null;
 
   const safeMax = maxScore || 5;
@@ -499,7 +525,8 @@ const SubScoresTable = ({ subScores, subLedger, totalScore, maxScore }: { subSco
   return (
     // A4 한 페이지를 채우는 여유로운 구성: 세로 간격 대폭 확대 + 역량명 폰트 상향
     <div className="mt-4 space-y-6">
-      <p className="fm-caption">{halfLevel
+      {/* (2026-12-10 P26-6) 5점 척도 리포트는 새 척도 안내(scale5Caption)를, 그 밖의 리포트는 종전 문구를 그대로 쓴다 */}
+      <p className="fm-caption">{scale5Caption ? scale5Caption : halfLevel
         ? '하위역량은 행동 지표 Lv.1~4 를 점수 1.0~4.0 으로, 0.5 단위로 표시합니다. 윗 단계의 행동이 일부 확인되면 0.5 를 더하고 Lv.3+ 처럼 적습니다'
         : '하위역량은 행동 지표 Lv.1~4 를 점수 1.0~4.0 으로 표시합니다'}{unconfirmedN ? ` · 사례 미확인 ${unconfirmedN}건은 1.0 으로 기록` : ''}.</p>
       {entries.map(([label, score]) => {
@@ -975,6 +1002,9 @@ function ReportContent() {
 
   const detailsData = report.details ?? {};
 
+  // (2026-12-10 P26-6) 5점 척도 리포트에만 백엔드가 scale_info 를 내려 준다 — 없으면(옛 리포트) 아래 화면은 글자까지 종전과 같다.
+  const scaleInfo: ScaleInfo | null = report.scale_info ?? null;
+  const scale5 = isScale5(scaleInfo);
   // H6: 가짜 인적사항 금지 - 이름은 실제 참가자명, 없으면 중립 호칭 '리더'.
   const displayName = !report.user_name || report.user_name === "Leader" || report.user_name === "User"
                       ? "리더"
@@ -1111,9 +1141,13 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                       <div className={`v fm-report-fig ${official ? '' : 'ref'}`}>
                         {hasScore ? Number(totalRoll.values[0] ?? report.total_score).toFixed(1) : '—'}<small>/ {maxScore.toFixed(1)}</small>
                       </div>
+                      {/* (2026-12-10 P26-6) 5점 척도 리포트: 점수 옆에 단계의 뜻 한 줄(내림한 단계 기준) */}
+                      {scale5 && hasScore && scaleInfo?.overall && (
+                        <div className="k"><b>{scaleInfo.overall.label}</b> · {scaleInfo.overall.meaning}</div>
+                      )}
                       <div className="k fm-caption">
-                        측정된 역량의 심층 평가 평균
-                        <span className="block mt-1">행동 지표 4.0 만점 + 가점(STAR 완성도) 최대 0.5</span>
+                        {scale5 ? '측정된 영역 점수의 평균' : '측정된 역량의 심층 평가 평균'}
+                        <span className="block mt-1">{scale5 ? s5Caption(scaleInfo, 'overall') : '행동 지표 4.0 만점 + 가점(STAR 완성도) 최대 0.5'}</span>
                         {typeof cov?.unconfirmed_total === 'number' && cov.unconfirmed_total > 0 && (
                           <span className="block">사례 미확인 {cov.unconfirmed_total}건은 1.0 으로 계산</span>
                         )}
@@ -1444,7 +1478,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                         ? <>
                             {typeof value === 'object' && value.level_label && <span className="lvl">{value.level_label}</span>}
                             <span className="fm-report-fig">{Number(score).toFixed(1)}</span><span className="fm-caption">/{maxScore.toFixed(1)}</span>
-                            <span className="fm-caption sub">행동 지표 4.0 만점 + 가점</span>
+                            <span className="fm-caption sub">{scale5 ? s5Caption(scaleInfo, 'area') : '행동 지표 4.0 만점 + 가점'}</span>
                           </>
                         : <span className="fm-chip mute">미측정</span>}
                     </span>
@@ -1506,7 +1540,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                               <SubRadarChart subScores={subScores} fallbackScore={Number(score)} maxScore={maxScore} />
                             </div>
                             <div className="w-full lg:order-2">
-                              <SubScoresTable subScores={subScores} subLedger={aiSubLedger} totalScore={Number(score)} maxScore={maxScore} />
+                              <SubScoresTable subScores={subScores} subLedger={aiSubLedger} totalScore={Number(score)} maxScore={maxScore} scale5Caption={scale5 ? s5Caption(scaleInfo, 'sub') : undefined} />
                             </div>
                           </div>
 

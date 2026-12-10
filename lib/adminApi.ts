@@ -278,7 +278,14 @@ export const fetchReports = async (params: {
 // ---------------------------------------------------------------------------
 // Human-in-the-Loop: 리포트 교정
 // ---------------------------------------------------------------------------
+// (2026-12-10 P26-6) 5점 척도 스위치가 켜진 서버만 싣는 칸 — 없으면 화면은 지금 그대로다
+export interface ScaleMeta { scale: number; scale5_reports: number; legacy_reports: number; legacy_note: string }
+
 export interface ReportDetail {
+  /** 5점 척도로 발행된 리포트에만 있다 */
+  scale_info?: { scale: number; overall?: { level: number; label: string; meaning: string } | null } | null;
+  /** 스위치가 켜진 서버에서 옛 척도 리포트에만 있다 */
+  legacy_scale_note?: string | null;
   id: string;
   session_id: string;
   user_name: string;
@@ -546,6 +553,7 @@ export interface EducationSummary {
   courses: EducationCourseRow[];
   cohort_min: number;
   divisions: { id: string | null; name: string; code: string | null; n: number; averages: Record<string, number | null> }[];
+  scale_meta?: ScaleMeta | null;
 }
 export const fetchEducationSummary = async (params: { company_id?: string; org_unit_id?: string } = {}): Promise<EducationSummary> => {
   const { data } = await adminApi.get('/admin/education/summary', { params });
@@ -565,6 +573,7 @@ export interface EducationPerson {
   strength: string | null;
   growth: string | null;
   courses: { track: string | null; course: string; category: string | null; kind: 'growth' | 'strength'; vod_url: string | null }[];
+  legacy_scale_note?: string | null;
 }
 export const fetchEducationPeople = async (params: {
   company_id?: string; org_unit_id?: string; search?: string; status?: 'completed' | 'not_completed'; course?: string;
@@ -614,6 +623,7 @@ export interface OrgStats {
   total: OrgStatRow;
   unassigned: OrgStatRow;
   rows: OrgStatRow[];
+  scale_meta?: ScaleMeta | null;
 }
 export const fetchOrgStats = async (companyId: string, level: OrgLevel): Promise<OrgStats> => {
   const { data } = await adminApi.get(`/admin/companies/${companyId}/org-stats`, { params: { level } });
@@ -634,6 +644,7 @@ export interface EducationCatalog {
   competencies: { key: string; name: string; subs: { name: string; courses: Record<string, CatalogCourse> }[] }[];
   completed: number;
   cohort_min: number;
+  scale_meta?: ScaleMeta | null;
 }
 /** 전체 과정 카탈로그(역량 → 하위역량 × 트랙 A~D) + 범위 안 추천 인원 */
 export const fetchEducationCatalog = async (params: { company_id?: string; org_unit_id?: string } = {}): Promise<EducationCatalog> => {
@@ -755,6 +766,10 @@ export interface Curriculum {
   competencies: CurriculumCompetency[];
   summary: string | null;
   counts?: { required: number; elective: number; strength: number };
+  /** 5점 척도 리포트로 구성했을 때만 있다 */
+  scale?: number;
+  level_to_track?: Record<string, string>;
+  scale_meta?: ScaleMeta | null;
 }
 export const fetchCurriculum = async (params: { company_id?: string; org_unit_id?: string } = {}): Promise<Curriculum> => {
   const { data } = await adminApi.get('/admin/education/curriculum', { params });

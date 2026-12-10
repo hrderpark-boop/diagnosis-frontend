@@ -3,6 +3,7 @@
 import React, { Suspense, useState, useEffect, Fragment } from 'react';
 import AdminLayout, { AdminPageHead } from '../../../components/layouts/AdminLayout';
 import ScopeFilter, { useScope } from '../../../components/admin/ScopeFilter';
+import { ScaleMetaNote, ScaleMeta } from '../../../components/admin/ScaleNote';
 import { Download, Loader2, ChevronDown } from 'lucide-react';
 import {
   Treemap, ResponsiveContainer, Tooltip as RechartsTooltip,
@@ -56,6 +57,7 @@ type CompetencyStats = {
   gap_analysis?: GapAnalysis;
   participants_count?: number;
   total_average?: number;
+  scale_meta?: ScaleMeta | null;   // (P26-6) 백엔드 스위치가 켜진 뒤에만 온다
 };
 type Overview = { scope?: string; total_participants?: number };
 
@@ -459,12 +461,17 @@ const SubRadar = ({ subScores }: { subScores: Record<string, number | null> }) =
   );
 };
 
-const BreakdownBars = ({ breakdown }: { breakdown: Breakdown | null | undefined }) => {
+// (2026-12-10 P26-6) scale5: 새 척도 리포트만으로 집계한 평균일 때 — 하위역량 평균(5.0 만점)과 사례의 구체성(숫자 없이)으로 보여 준다
+const BreakdownBars = ({ breakdown, scale5 }: { breakdown: Breakdown | null | undefined; scale5?: boolean }) => {
   if (!breakdown) return null;
-  const items = [
+  const starAvg = typeof breakdown.star_depth_bonus === 'number' ? breakdown.star_depth_bonus : null;
+  const specificity = starAvg === null ? null : starAvg >= 0.4 ? '높음' : starAvg >= 0.2 ? '보통' : '낮음';
+  const items = (scale5 ? [
+    { label: '하위역량 평균', value: breakdown.rubric_base, max: 5.0, color: NAVY, prefix: '' },
+  ] : [
     { label: '행동 지표 평가', value: breakdown.rubric_base, max: 4.0, color: NAVY, prefix: '' },
     { label: 'STAR 깊이', value: breakdown.star_depth_bonus, max: 0.5, color: MID, prefix: '+' },
-  ].filter((i): i is { label: string; value: number; max: number; color: string; prefix: string } => typeof i.value === 'number');
+  ]).filter((i): i is { label: string; value: number; max: number; color: string; prefix: string } => typeof i.value === 'number');
 
   if (items.length === 0) {
     return <p className="fa-muted" style={{ fontSize: 13 }}>점수 산출 근거 데이터가 없습니다.</p>;
@@ -487,6 +494,12 @@ const BreakdownBars = ({ breakdown }: { breakdown: Breakdown | null | undefined 
           </span>
         </div>
       ))}
+      {scale5 && specificity && (
+        <div className="flex items-center gap-3">
+          <span className="w-28 shrink-0" style={{ fontSize: 13, color: 'var(--fa-body)' }}>사례의 구체성</span>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{specificity}</span>
+        </div>
+      )}
       {typeof breakdown.confidence_adj === 'number' && (
         <div className="flex items-center gap-3">
           <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.04em' }}>{confLabel}</span>
@@ -498,11 +511,18 @@ const BreakdownBars = ({ breakdown }: { breakdown: Breakdown | null | undefined 
           <span className="fa-num" style={{ fontSize: 17, fontWeight: 600, color: NAVY }}>{Number(breakdown.final).toFixed(2)} <span className="fa-muted" style={{ fontSize: 13 }}>/ 5.0</span></span>
         </div>
       )}
+      {scale5 ? (
+      <p className="fa-muted pt-1" style={{ fontSize: 12, lineHeight: 1.7 }}>
+        하위역량 평균: 영역에 속한 하위역량 점수(1.0~5.0)의 평균 · 사례의 구체성: 답변에 상황·행동·결과가 담긴 정도(높음·보통·낮음, 점수 미반영) ·
+        AI 판정 확신도: 근거 일관성 표시(★ 1~3, 점수 미반영)
+      </p>
+      ) : (
       <p className="fa-muted pt-1" style={{ fontSize: 12, lineHeight: 1.7 }}>
         행동 지표 평가: 역량 발현이 행동으로 증명된 정도 (1.0~4.0) · STAR 깊이: 사례의 구체성 가산 (0~+0.5) ·
         AI 판정 확신도: 근거 일관성 표시(★ 1~3, 점수 미반영)
         <br />※ 각 막대는 5.0 만점이 아닌 해당 항목의 최대치를 기준으로 표시됩니다.
       </p>
+      )}
     </div>
   );
 };
@@ -512,8 +532,8 @@ const SubHead = ({ children }: { children: React.ReactNode }) => (
 );
 
 const CompetencyAccordion = ({
-  item, isOpen, onToggle,
-}: { item: CompetencyItem; isOpen: boolean; onToggle: () => void }) => {
+  item, isOpen, onToggle, scale5,
+}: { item: CompetencyItem; isOpen: boolean; onToggle: () => void; scale5?: boolean }) => {
   const dist = item.distribution || { high: 0, mid: 0, low: 0 };
   const total = dist.high + dist.mid + dist.low;
   const subScores: Record<string, number | null> = item.sub_scores || {};
@@ -576,7 +596,7 @@ const CompetencyAccordion = ({
             {/* 점수 산출 근거 */}
             <div className="fa-card pad">
               <SubHead>점수 산출 근거 (전사 평균)</SubHead>
-              <BreakdownBars breakdown={item.score_breakdown} />
+              <BreakdownBars breakdown={item.score_breakdown} scale5={scale5} />
             </div>
 
             {/* 세부 역량 분석: 좌 스파이더 / 우 막대 */}
@@ -726,6 +746,7 @@ const OrgCompareSection = ({ companyId, resolved, focus }: {
       </div>
 
       {error && <div className="fa-error" style={{ marginBottom: 14 }}>{error}</div>}
+      <ScaleMetaNote meta={data?.scale_meta} style={{ marginBottom: 14 }} />
 
       {loading ? (
         <div className="fa-empty flex items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> 조직별로 집계하는 중입니다…</div>
@@ -925,6 +946,8 @@ const ReportsPage = () => {
       {scopeBar}
 
       {error && <div className="fa-error fa-section">{error}</div>}
+      {/* (2026-12-10 P26-6) 새 척도 리포트만으로 집계했다는 안내 — 백엔드 스위치가 켜진 뒤에만 나온다 */}
+      <ScaleMetaNote meta={stats?.scale_meta} style={{ marginBottom: 14 }} />
       {noCompany && <div className="fa-note fa-section">등록된 고객사가 없습니다. 고객사를 먼저 등록해 주세요.</div>}
       {/* 위 통계는 회사 단위 집계다. 본부·실·팀을 골랐으면 그 사실을 알리고 아래 조직별 비교로 안내(숫자를 지어내지 않음) */}
       {scope.orgUnitId && (
@@ -1127,6 +1150,7 @@ const ReportsPage = () => {
               <CompetencyAccordion
                 key={item.competency}
                 item={item}
+                scale5={stats?.scale_meta?.scale === 5}
                 isOpen={openKey === 'ALL' || openKey === item.competency}
                 onToggle={() =>
                   setOpenKey(

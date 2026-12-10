@@ -12,6 +12,7 @@ import {
   fetchPeriod, savePeriod, fetchOrgStats, fetchOrgUnits, DiagnosisPeriod, OrgStats, OrgStatRow, OrgLevel,
 } from '@/lib/adminApi';
 import { adminPath } from '@/lib/adminRoutes';
+import { ScaleMetaNote, LegacyScaleLine, ScaleMeta } from '../../../components/admin/ScaleNote';
 import './dashboard.css';
 
 /**
@@ -131,7 +132,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
 }
 
 /** KPI 띠에 쓰는 /admin/stats/overview 응답 일부 */
-interface Overview { scope?: string; total_participants?: number; total_reports?: number; average_score?: number; completion_rate?: number }
+interface Overview { scope?: string; total_participants?: number; total_reports?: number; average_score?: number; completion_rate?: number; scale_meta?: ScaleMeta | null }
 
 type ProgressTab = 'all' | 'division' | 'team';
 type AverageTab = 'all' | OrgLevel;
@@ -302,7 +303,9 @@ export default function AdminDashboard() {
       label: '진단 완료', value: total?.completed ?? overview?.total_reports ?? '-', unit: '명',
       detail: total ? `진행 중 ${total.in_progress} · 미시작 ${total.not_started}${total.abandoned ? ` · 중단 ${total.abandoned}` : ''}` : scopeNote,
     },
-    { label: '평균 리더십 점수', value: overview?.average_score ?? '-', unit: '점', detail: '5점 만점' },
+    // (2026-12-10 P26-6) 백엔드 스위치가 켜진 뒤에는 새 척도 리포트만의 평균 — 그때만 건수를 덧붙인다
+    { label: '평균 리더십 점수', value: overview?.average_score ?? '-', unit: '점',
+      detail: overview?.scale_meta?.scale === 5 ? `5점 만점 · 새 척도 리포트 ${overview.scale_meta.scale5_reports}건 기준` : '5점 만점' },
     {
       label: '진단 완료율', value: rate ?? '-', unit: '%',
       detail: typeof rate === 'number'
@@ -447,6 +450,7 @@ export default function AdminDashboard() {
                 items={[['all', '전체'], ['division', '본부'], ['office', '실'], ['team', '팀']]} />
             )}
           </div>
+          <ScaleMetaNote meta={averages?.scale_meta} style={{ marginBottom: 16 }} />
           {hasOrg === false && <div className="fa-note" style={{ marginBottom: 16 }}>{NO_ORG_NOTE}</div>}
           {!averages ? (
             <div className="fa-empty">불러오는 중입니다…</div>
@@ -546,6 +550,7 @@ export default function AdminDashboard() {
                     <span className={`fa-chip ${r.total_score >= 4.0 ? 'navy' : r.total_score >= 3.0 ? 'tint' : 'line'}`}>
                       {Number(r.total_score).toFixed(1)}점
                     </span>
+                    <LegacyScaleLine note={r.legacy_scale_note} />
                   </td>
                   <td className="fa-muted" style={{ fontSize: 13 }}>
                     <div className="line-clamp-2 max-w-md">{r.summary}</div>

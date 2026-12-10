@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
 import AdminLayout, { AdminPageHead } from '@/components/layouts/AdminLayout';
 import ScopeFilter, { useScope } from '@/components/admin/ScopeFilter';
+import { LegacyScaleLine } from '@/components/admin/ScaleNote';
 import {
   fetchEducationSummary, fetchEducationPeople, fetchEducationCatalog,
   EducationPerson, Paginated, EducationCatalog,
@@ -336,6 +337,7 @@ function PeopleRecommendation() {
                     <td>{r.completed ? <span className="fa-chip tint">완료</span> : <span className="fa-chip off">미완료</span>}</td>
                     <td className="fa-num" style={{ fontSize: 16 }}>
                       {r.total_score === null || r.total_score === undefined ? <span className="fa-muted">–</span> : r.total_score.toFixed(1)}
+                      <LegacyScaleLine note={r.legacy_scale_note} />
                     </td>
                     <td>{r.strength ? <span className="fa-chip tint">{r.strength}</span> : <span className="fa-muted">–</span>}</td>
                     <td>{r.growth ? <span className="fa-chip line">{r.growth}</span> : <span className="fa-muted">–</span>}</td>
