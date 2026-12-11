@@ -25,7 +25,7 @@ const PAGE_SIZE = 20;
 
 // 트랙 이름(교육 체계도와 같은 말)
 const TRACK_LABEL: Record<string, string> = { A: '기본기', B: '실습', C: '현업 적용', D: '전수·확산' };
-const levelText = (from: number | null, to: number | string | null) =>
+const levelText = (from: number | string | null, to: number | string | null) =>
   typeof to === 'number' ? `Lv.${from}→${to}` : (to ? String(to) : '');
 
 type StatusFilter = '' | 'completed' | 'not_completed';
@@ -222,7 +222,7 @@ function PeopleRecommendation() {
                 <div className="hd">
                   <span className="trk">{t.track}</span>
                   <b>{TRACK_LABEL[t.track] || t.track}</b>
-                  <span className="lv">{levelText(t.from_level, t.to_level)}</span>
+                  <span className="lv">{t.level_text || levelText(t.from_level, t.to_level)}</span>
                 </div>
                 <div className="fmt">{t.format}</div>
                 <p>{t.format_desc}</p>

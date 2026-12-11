@@ -640,7 +640,7 @@ export interface CatalogCourse {
   cohort: boolean;
 }
 export interface EducationCatalog {
-  tracks: { track: string; from_level: number | null; to_level: number | string | null; format: string; format_desc: string }[];
+  tracks: { track: string; from_level: number | string | null; to_level: number | string | null; format: string; format_desc: string; level_text?: string }[];
   competencies: { key: string; name: string; subs: { name: string; courses: Record<string, CatalogCourse> }[] }[];
   completed: number;
   cohort_min: number;
@@ -761,7 +761,7 @@ export interface Curriculum {
   status: 'ok' | 'insufficient';
   n_reports: number;
   min_reports: number;
-  tracks: { track: string; from_level: number | null; to_level: number | string | null; format: string | null }[];
+  tracks: { track: string; from_level: number | string | null; to_level: number | string | null; format: string | null; level_text?: string }[];
   rules: Record<string, number>;
   competencies: CurriculumCompetency[];
   summary: string | null;

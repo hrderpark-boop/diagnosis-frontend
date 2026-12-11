@@ -48,7 +48,7 @@ const TRACK_LABEL: Record<string, string> = { A: '기본기', B: '실습', C: '�
 // 머리 1단: 개선 과정(A~C)과 강점 확산 과정(D)
 const GROWTH_TRACKS = ['A', 'B', 'C'];
 
-const levelText = (from: number | null, to: number | string | null) =>
+const levelText = (from: number | string | null, to: number | string | null) =>
   typeof to === 'number' ? `Lv.${from}→${to}` : (to ? String(to) : '');
 
 interface Picked { comp: string; sub: string; track: string; c: CatalogCourse }
@@ -370,7 +370,7 @@ function EducationMap() {
                       <b>{picked.c.course}</b>
                       <span>
                         {picked.comp} · {picked.sub} · {TRACK_LABEL[picked.track] || ''}{' '}
-                        {levelText(trackOf(picked.track)?.from_level ?? null, trackOf(picked.track)?.to_level ?? null)}
+                        {trackOf(picked.track)?.level_text || levelText(trackOf(picked.track)?.from_level ?? null, trackOf(picked.track)?.to_level ?? null)}
                       </span>
                     </div>
                     <button type="button" className="fa-btn sm ghost" autoFocus onClick={() => setPicked(null)}>닫기</button>
@@ -403,7 +403,7 @@ function EducationMap() {
                 {/* 머리 2단: 트랙 */}
                 {orderedTracks.map((t) => (
                   <div key={t.track} className="sub">
-                    <b><span className="trk">{t.track}</span>{TRACK_LABEL[t.track] || t.track} <em>{levelText(t.from_level, t.to_level)}</em></b>
+                    <b><span className="trk">{t.track}</span>{TRACK_LABEL[t.track] || t.track} <em>{t.level_text || levelText(t.from_level, t.to_level)}</em></b>
                     <span>{t.format}</span>
                   </div>
                 ))}
@@ -644,7 +644,7 @@ function TailoredMap({ curriculum, companyId, orgUnitId, isMaster, label, compar
           )}
           {ordered.map((t) => (
             <div key={t.track} className="sub">
-              <b><span className="trk">{t.track}</span>{TRACK_LABEL[t.track] || t.track} <em>{levelText(t.from_level, t.to_level)}</em></b>
+              <b><span className="trk">{t.track}</span>{TRACK_LABEL[t.track] || t.track} <em>{t.level_text || levelText(t.from_level, t.to_level)}</em></b>
               {t.format && <span>{t.format}</span>}
             </div>
           ))}
