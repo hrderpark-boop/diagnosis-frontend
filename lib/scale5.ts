@@ -21,6 +21,12 @@ const FALLBACK: Record<'overall' | 'area' | 'sub' | 'specificity', string> = {
 export const s5Caption = (info: ScaleInfo | null | undefined, key: keyof typeof FALLBACK): string =>
   info?.captions?.[key] || FALLBACK[key];
 
+// (2026-12-13 P27-0) 02 절의 낱말 — 5점 척도 리포트는 '자가진단'·'대화 진단'으로 쓴다. 옛 척도 리포트는 종전 낱말 그대로(적용 여부는 판정 뒤).
+//   해석·요약 문장은 백엔드(self_view)가 같은 낱말로 내려 준다.
+export const selfViewWords = (scale5: boolean): { title: string; self: string; measured: string } => scale5
+  ? { title: '초반 자가진단과 대화 진단 비교', self: '자가진단', measured: '대화 진단' }
+  : { title: '스스로 보는 나와 대화에 드러난 나', self: '스스로 보는 나', measured: '대화에 드러난 나' };
+
 // 가점 값 → 사례의 구체성(백엔드 specificity 가 없을 때만 쓴다. 구간은 백엔드 report_scale.py 와 같다)
 export const specificityOf = (starBonus: unknown): string | null => {
   const v = Number(starBonus);

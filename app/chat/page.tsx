@@ -509,9 +509,10 @@ function ChatContent() {
       setAnalysisEstimate(est);
       const etaText = !est
         ? "리포트를 준비하고 있습니다. 잠시만 기다려 주세요."
-        : est.eta_label.startsWith('약')
-          ? `리포트를 준비하고 있습니다. ${est.eta_label} 걸립니다.`
-          : `리포트를 준비하고 있습니다. ${est.eta_label}에 끝납니다.`;
+        // (2026-12-13 P27-0) 분석이 남아 있으면 백엔드가 '4~5분쯤'을 내려 준다(종료 문구와 같은 값). '1분 이내'만 '…에 끝납니다'로 받는다.
+        : est.eta_label.endsWith('이내')
+          ? `리포트를 준비하고 있습니다. ${est.eta_label}에 끝납니다.`
+          : `리포트를 준비하고 있습니다. ${est.eta_label} 걸립니다.`;
       setMessages(prev => [...prev, { role: 'model', content: etaText }]);
       await apiClient.post(`/reports/${sessionId}/analyze`);
       router.push(`/report?session_id=${sessionId}`);

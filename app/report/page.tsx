@@ -13,7 +13,7 @@ import jsPDF from 'jspdf';
 import './report.css';
 import { useRollingScores, finishReportMotion, buildCompareLevels, OrgCompare } from './reportMotion';
 import ReportNextStep from './ReportNextStep';
-import { ScaleInfo, isScale5, s5Caption, specificityOf } from '@/lib/scale5';
+import { ScaleInfo, isScale5, s5Caption, specificityOf, selfViewWords } from '@/lib/scale5';
 
 // 미리보기(?demo=compare) 전용 추천 교육 예시. 실제 리포트에서는 백엔드 course_recommendation 만 쓴다.
 const DEMO_COURSE_RECOMMENDATION = {
@@ -316,7 +316,9 @@ const ScoreBreakdown = ({ breakdown, maxScore }: { breakdown: any, maxScore: num
   const s5 = breakdown.scale === 5;
   const specificity: string | null = s5 ? (breakdown.specificity || specificityOf(breakdown.star_depth_bonus)) : null;
   const items: { label: string; value: number; max: number; color: string; prefix?: string }[] = s5 ? [
-    { label: "하위역량 평균", value: breakdown.rubric_base, max: 5.0, color: "bg-fm-accent" },
+    // (2026-12-13 P27-0) 막대 옆 값은 영역 점수(final)와 같은 값을 쓴다 — 5점 척도에서 둘은 같은 수(영역 점수 = 하위역량 평균)인데,
+    //   평균 원값(rubric_base, 소수 둘째 자리)을 화면에서 따로 반올림하면 3.25 가 3.3 으로, 백엔드가 반올림한 영역 점수는 3.2 로 갈렸다.
+    { label: "하위역량 평균", value: breakdown.final, max: 5.0, color: "bg-fm-accent" },
   ] : [
     { label: "행동 지표 평가", value: breakdown.rubric_base, max: 4.0, color: "bg-fm-accent" },
     { label: "STAR 깊이",  value: breakdown.star_depth_bonus, max: 0.5, color: "bg-fm-accent", prefix: "+" },
@@ -1005,6 +1007,7 @@ function ReportContent() {
   // (2026-12-10 P26-6) 5점 척도 리포트에만 백엔드가 scale_info 를 내려 준다 — 없으면(옛 리포트) 아래 화면은 글자까지 종전과 같다.
   const scaleInfo: ScaleInfo | null = report.scale_info ?? null;
   const scale5 = isScale5(scaleInfo);
+  const svWords = selfViewWords(scale5);   // (P27-0) 02 절 낱말
   // H6: 가짜 인적사항 금지 - 이름은 실제 참가자명, 없으면 중립 호칭 '리더'.
   const displayName = !report.user_name || report.user_name === "Leader" || report.user_name === "User"
                       ? "리더"
@@ -1195,12 +1198,12 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                   <div className="fm-report-legend">
                     <span>
                       <svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="#1C2B4A" strokeWidth="2" /></svg>
-                      대화에 드러난 나
+                      {svWords.measured}
                     </span>
                     {report.self_assessment?.scores && (
                       <span>
                         <svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="#A6A6A6" strokeWidth="1.6" strokeDasharray="5 4" /></svg>
-                        스스로 보는 나
+                        {svWords.self}
                       </span>
                     )}
                     {report.group_comparison?.available && report.group_comparison.averages && (
@@ -1320,7 +1323,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
         {/* ══ [PDF 페이지 2] 스스로 보는 나 · 대화에 드러난 나 & IDP ══ */}
         {/* ── [섹션 4] 자가진단 비교(Self View) & IDP - 문구·차이·해석은 전부 백엔드 값 그대로 ── */}
         <div className="print:break-after-page print-section mb-16 pdf-unit">
-          <SectionHead no="02" en="Self View & Discovery" ko="스스로 보는 나와 대화에 드러난 나" className="fm-report-sec" />
+          <SectionHead no="02" en="Self View & Discovery" ko={svWords.title} className="fm-report-sec" />
           {(() => {
             const sv = report.self_view;
             // 자가진단 미제출: 섹션 전체를 안내 한 줄 카드로.
@@ -1358,8 +1361,8 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                       <thead>
                         <tr className="border-b border-fm-gray-100 bg-fm-paper-soft text-xs font-semibold text-fm-gray-500">
                           <th className="px-7 py-3.5 font-semibold w-[13%]">영역</th>
-                          <th className="px-3 py-3.5 font-semibold text-right w-[14%] whitespace-nowrap">스스로 보는 나</th>
-                          <th className="px-3 py-3.5 font-semibold text-right w-[15%] whitespace-nowrap">대화에 드러난 나</th>
+                          <th className="px-3 py-3.5 font-semibold text-right w-[14%] whitespace-nowrap">{svWords.self}</th>
+                          <th className="px-3 py-3.5 font-semibold text-right w-[15%] whitespace-nowrap">{svWords.measured}</th>
                           <th className="px-3 py-3.5 font-semibold text-center w-[11%]">차이</th>
                           <th className="px-7 py-3.5 font-semibold">해석</th>
                         </tr>
@@ -1386,11 +1389,11 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                           </div>
                           <div className="mt-3 grid grid-cols-2 gap-3">
                             <div className="rounded-md bg-fm-paper-soft px-4 py-3">
-                              <div className="text-[11px] text-fm-gray-500">스스로 보는 나</div>
+                              <div className="text-[11px] text-fm-gray-500">{svWords.self}</div>
                               <div className="mt-0.5 text-xl fm-report-fig text-fm-gray-500">{num(row.self)}</div>
                             </div>
                             <div className="rounded-md bg-fm-paper-soft px-4 py-3">
-                              <div className="text-[11px] text-fm-gray-500">대화에 드러난 나</div>
+                              <div className="text-[11px] text-fm-gray-500">{svWords.measured}</div>
                               <div className={`mt-0.5 text-xl tabular-nums ${typeof row.measured === 'number' ? 'fm-report-fig text-fm-ink' : 'font-light text-fm-gray-300'}`}>{num(row.measured)}</div>
                             </div>
                           </div>
