@@ -13,7 +13,7 @@ import jsPDF from 'jspdf';
 import './report.css';
 import { useRollingScores, finishReportMotion, buildCompareLevels, OrgCompare } from './reportMotion';
 import ReportNextStep from './ReportNextStep';
-import { ScaleInfo, isScale5, s5Caption, specificityOf, selfViewWords } from '@/lib/scale5';
+import { ScaleInfo, isScale5, s5Caption, specificityOf, SELF_VIEW_WORDS } from '@/lib/scale5';
 
 // 미리보기(?demo=compare) 전용 추천 교육 예시. 실제 리포트에서는 백엔드 course_recommendation 만 쓴다.
 const DEMO_COURSE_RECOMMENDATION = {
@@ -172,7 +172,7 @@ const RadarChart = ({
         {measuredPts.length === 2 && (
           <polyline points={points} fill="none" stroke="#1C2B4A" strokeWidth="2" />
         )}
-        {/* 그룹 평균(진회색 실선) → 스스로 보는 나(회색 점선) 순으로 측정 폴리곤 위에 겹친다 */}
+        {/* 그룹 평균(진회색 실선) → 자가진단(회색 점선) 순으로 측정 폴리곤 위에 겹친다 */}
         {groupVals && renderOverlay(groupVals, '#7F7F7F', undefined, 'grp')}
         {selfVals && renderOverlay(selfVals, '#A6A6A6', '5 4', 'self')}
         {stats.map((stat, i) => {
@@ -1007,7 +1007,7 @@ function ReportContent() {
   // (2026-12-10 P26-6) 5점 척도 리포트에만 백엔드가 scale_info 를 내려 준다 — 없으면(옛 리포트) 아래 화면은 글자까지 종전과 같다.
   const scaleInfo: ScaleInfo | null = report.scale_info ?? null;
   const scale5 = isScale5(scaleInfo);
-  const svWords = selfViewWords(scale5);   // (P27-0) 02 절 낱말
+  const svWords = SELF_VIEW_WORDS;   // (P27-0 · P27-1) 02 절 낱말 — 두 척도 모두 '자가진단'·'대화 진단'
   // H6: 가짜 인적사항 금지 - 이름은 실제 참가자명, 없으면 중립 호칭 '리더'.
   const displayName = !report.user_name || report.user_name === "Leader" || report.user_name === "User"
                       ? "리더"
@@ -1194,7 +1194,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                       displayData={rolledByName}
                     />
                   </div>
-                  {/* 범례 - 실선: 대화에 드러난 나 / 점선: 스스로 보는 나 / (조건부) 진회색 실선: 그룹 평균 */}
+                  {/* 범례 - 실선: 대화 진단 / 점선: 자가진단 / (조건부) 진회색 실선: 그룹 평균 */}
                   <div className="fm-report-legend">
                     <span>
                       <svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="#1C2B4A" strokeWidth="2" /></svg>
@@ -1320,7 +1320,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
         </div>
         {/* ══ [PDF 페이지 1] 끝 - 점수·차트·피드백·키워드 1페이지 압축 ══ */}
 
-        {/* ══ [PDF 페이지 2] 스스로 보는 나 · 대화에 드러난 나 & IDP ══ */}
+        {/* ══ [PDF 페이지 2] 자가진단 · 대화 진단 비교 & IDP ══ */}
         {/* ── [섹션 4] 자가진단 비교(Self View) & IDP - 문구·차이·해석은 전부 백엔드 값 그대로 ── */}
         <div className="print:break-after-page print-section mb-16 pdf-unit">
           <SectionHead no="02" en="Self View & Discovery" ko={svWords.title} className="fm-report-sec" />
@@ -1584,6 +1584,7 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
             radar={report.radar_chart}
             details={report.details}
             maxScore={maxScore}
+            scale5={scale5}
             courseRec={courseRec}
             courseIsDemo={courseIsDemo}
           />

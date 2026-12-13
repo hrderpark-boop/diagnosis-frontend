@@ -63,7 +63,7 @@ function rank(competencies: Comp[], radar: Record<string, number | null> | undef
     .sort((a, b) => (b.score - a.score) || (b.subAvg - a.subAvg));
 }
 
-function CompetencyCard({ kind, r, all, maxScore }: { kind: 'strength' | 'growth'; r: Ranked; all: Ranked[]; maxScore: number }) {
+function CompetencyCard({ kind, r, all, maxScore, scale5 }: { kind: 'strength' | 'growth'; r: Ranked; all: Ranked[]; maxScore: number; scale5: boolean }) {
   const isStrength = kind === 'strength';
   const tie = all.filter((x) => x.score === r.score).length > 1;
   const subsSorted = [...r.subs].sort((a, b) => (isStrength ? b[1] - a[1] : a[1] - b[1])).slice(0, 2);
@@ -88,7 +88,9 @@ function CompetencyCard({ kind, r, all, maxScore }: { kind: 'strength' | 'growth
           <dt>도출 기준</dt>
           <dd>
             5개 대역량 중 점수가 가장 {isStrength ? '높게' : '낮게'} 나타났습니다
-            {tie && ` (점수가 같은 역량 중 하위역량 평균 ${r.subAvg.toFixed(1)}로 ${isStrength ? '가장 높음' : '가장 낮음'})`}.
+            {/* (2026-12-13 P27-1) 5점 척도에서는 영역 점수 = 하위역량 평균이다 — 화면이 따로 반올림하지 않고 영역 점수(백엔드 값)를 그대로 적는다.
+                순위를 가르는 데에는 종전처럼 반올림 전 평균(subAvg)을 쓴다. 옛 척도 리포트는 종전 그대로. */}
+            {tie && ` (점수가 같은 역량 중 하위역량 평균 ${(scale5 ? r.score : r.subAvg).toFixed(1)}로 ${isStrength ? '가장 높음' : '가장 낮음'})`}.
           </dd>
         </div>
         {subsSorted.length > 0 && (
@@ -115,12 +117,13 @@ function CompetencyCard({ kind, r, all, maxScore }: { kind: 'strength' | 'growth
 }
 
 export default function ReportNextStep({
-  competencies, radar, details, maxScore, courseRec, courseIsDemo,
+  competencies, radar, details, maxScore, scale5, courseRec, courseIsDemo,
 }: {
   competencies: Comp[];
   radar: Record<string, number | null> | undefined;
   details: Record<string, Detail> | undefined;
   maxScore: number;
+  scale5: boolean;
   courseRec: CourseRecommendation | null;
   courseIsDemo: boolean;
 }) {
@@ -149,8 +152,8 @@ export default function ReportNextStep({
       <div className="pdf-unit">
         {strength && growth ? (
           <div className="fm-next-comps">
-            <CompetencyCard kind="strength" r={strength} all={ranked} maxScore={maxScore} />
-            <CompetencyCard kind="growth" r={growth} all={ranked} maxScore={maxScore} />
+            <CompetencyCard kind="strength" r={strength} all={ranked} maxScore={maxScore} scale5={scale5} />
+            <CompetencyCard kind="growth" r={growth} all={ranked} maxScore={maxScore} scale5={scale5} />
           </div>
         ) : (
           <div className="fm-card fm-caption">측정된 역량이 2개 미만이라 강화·개선 필요 역량을 가르지 않았습니다.</div>
