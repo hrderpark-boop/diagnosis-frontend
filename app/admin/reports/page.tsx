@@ -255,14 +255,15 @@ const KeywordTreemap = ({ keywords }: { keywords: { keyword: string; count: numb
 };
 
 // ----------------------------------------------------------------------
-// 3. Gap Analysis — 자가진단 평균 vs AI 분석 평균
+// 3. Gap Analysis — 자가 진단 평균 vs AI 분석 평균
+//   (2026-12-13 P27-2) 리포트 02 절과 같은 낱말('자가 진단'·'심층 진단')로 쓴다
 // ----------------------------------------------------------------------
 const gapText = (gap: number) =>
   gap > 0.3
-    ? '실제 발현보다 스스로를 높게 평가하는 경향'
+    ? '자가 진단이 심층 진단보다 높은 경향'
     : gap < -0.3
-      ? '실제 발현보다 스스로를 낮게 평가하는 경향(과소 인식)'
-      : '자기 인식과 실제 발현이 대체로 일치';
+      ? '자가 진단이 심층 진단보다 낮은 경향'
+      : '자가 진단과 심층 진단이 대체로 일치';
 
 const GapComparisonChart = ({
   selfScore, aiScore, sampleSize,
@@ -270,15 +271,15 @@ const GapComparisonChart = ({
   if (sampleSize === 0) {
     return (
       <div className="fa-empty">
-        아직 자가진단 응답이 없습니다.
-        <br />대상자가 진단 시작 전 자가진단을 제출하면 자기 인식과 AI 분석 결과의 차이가 자동으로 산출됩니다.
+        아직 자가 진단 응답이 없습니다.
+        <br />대상자가 진단 시작 전 자가 진단을 제출하면 자가 진단과 심층 진단의 차이가 자동으로 산출됩니다.
       </div>
     );
   }
 
   const gap = Number((selfScore - aiScore).toFixed(2));
   const rows = [
-    { label: '자가진단 평균', value: selfScore, color: BRIGHT },
+    { label: '자가 진단 평균', value: selfScore, color: BRIGHT },
     { label: 'AI 분석 평균', value: aiScore, color: NAVY },
   ];
 
@@ -1036,7 +1037,7 @@ const ReportsPage = () => {
 
             <div className="fa-card pad">
               <div className="fa-cap">
-                <div><h3>인식의 차이</h3><p>진단 전 스스로 매긴 점수와 대화 분석 결과를 비교한 메타인지 지표</p></div>
+                <div><h3>자가 진단과 심층 진단의 차이</h3><p>진단 전 자가 진단 점수와 심층 진단 결과를 비교한 메타인지 지표</p></div>
                 <span className="fa-chip">자가 vs AI</span>
               </div>
               <GapComparisonChart
@@ -1075,8 +1076,8 @@ const ReportsPage = () => {
                       })}
                   </div>
                   <p className="fa-muted mt-4" style={{ fontSize: 12, lineHeight: 1.7 }}>
-                    막대는 AI 점수, 파란 세로선은 자가 점수입니다. 양수(+)는 실제 발현보다 스스로를 높게 평가한 역량,
-                    음수(−)는 낮게 평가한 역량입니다.
+                    막대는 AI 점수, 파란 세로선은 자가 점수입니다. 양수(+)는 자가 진단이 심층 진단보다 높은 역량,
+                    음수(−)는 낮은 역량입니다.
                   </p>
                 </div>
               )}

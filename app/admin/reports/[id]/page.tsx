@@ -369,10 +369,10 @@ export default function ReportEditPage() {
         </div>
       )}
 
-      {/* 대상자 자가진단: 대화 시작 전 본인이 직접 입력한 내용 */}
+      {/* 대상자 자가 진단: 대화 시작 전 본인이 직접 입력한 내용 */}
       <section className="fa-card pad fa-section">
         <div className="fa-cap">
-          <div><h3>대상자 자가진단</h3><p>대화 시작 전 본인이 직접 입력한 점수와 서술</p></div>
+          <div><h3>대상자 자가 진단</h3><p>대화 시작 전 본인이 직접 입력한 점수와 서술</p></div>
           {report.self_assessment && (
             <span className="fa-chip tint">
               자가 평균 {report.self_assessment.self_average}점 · AI {Number(report.total_score).toFixed(1)}점
@@ -382,7 +382,7 @@ export default function ReportEditPage() {
 
         {!report.self_assessment ? (
           <p className="fa-muted" style={{ fontSize: 14 }}>
-            이 대상자는 자가진단을 제출하지 않았습니다. (진단 시작 전 단계에서 건너뛴 경우)
+            이 대상자는 자가 진단을 제출하지 않았습니다. (진단 시작 전 단계에서 건너뛴 경우)
           </p>
         ) : (
           <div className="space-y-6">

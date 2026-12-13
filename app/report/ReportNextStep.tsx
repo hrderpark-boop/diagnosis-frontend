@@ -88,9 +88,9 @@ function CompetencyCard({ kind, r, all, maxScore, scale5 }: { kind: 'strength' |
           <dt>도출 기준</dt>
           <dd>
             5개 대역량 중 점수가 가장 {isStrength ? '높게' : '낮게'} 나타났습니다
-            {/* (2026-12-13 P27-1) 5점 척도에서는 영역 점수 = 하위역량 평균이다 — 화면이 따로 반올림하지 않고 영역 점수(백엔드 값)를 그대로 적는다.
+            {/* (2026-12-13 P27-2) 5점 척도 리포트에서는 괄호 문구를 뺀다 — 영역 점수 = 하위역량 평균이라 점수가 같은 역량끼리는 이 숫자도 같아 설명이 되지 않는다.
                 순위를 가르는 데에는 종전처럼 반올림 전 평균(subAvg)을 쓴다. 옛 척도 리포트는 종전 그대로. */}
-            {tie && ` (점수가 같은 역량 중 하위역량 평균 ${(scale5 ? r.score : r.subAvg).toFixed(1)}로 ${isStrength ? '가장 높음' : '가장 낮음'})`}.
+            {tie && !scale5 && ` (점수가 같은 역량 중 하위역량 평균 ${r.subAvg.toFixed(1)}로 ${isStrength ? '가장 높음' : '가장 낮음'})`}.
           </dd>
         </div>
         {subsSorted.length > 0 && (

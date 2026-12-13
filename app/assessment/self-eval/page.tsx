@@ -221,7 +221,7 @@ function SelfEvalContent() {
             <p className="fm-self-lead">
               정답은 없습니다. 지금 떠오르는 대로 솔직하게 선택해 주세요.{' '}
               <br />
-              이 응답은 진단이 끝난 뒤 &lsquo;자가진단&rsquo;과 &lsquo;대화 진단&rsquo;을 비교하는 데 쓰입니다.
+              이 응답은 진단이 끝난 뒤 &lsquo;자가 진단&rsquo;과 &lsquo;심층 진단&rsquo;을 비교하는 데 쓰입니다.
             </p>
           </div>
 

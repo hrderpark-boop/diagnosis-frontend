@@ -21,9 +21,9 @@ const FALLBACK: Record<'overall' | 'area' | 'sub' | 'specificity', string> = {
 export const s5Caption = (info: ScaleInfo | null | undefined, key: keyof typeof FALLBACK): string =>
   info?.captions?.[key] || FALLBACK[key];
 
-// (2026-12-13 P27-0 · P27-1) 02 절의 낱말 — '자가진단'·'대화 진단'. P27-1 판정으로 옛 척도 리포트에도 같은 낱말을 쓴다(화면·PDF).
+// (2026-12-13 P27-0 · P27-1 · P27-2) 02 절의 낱말 — '자가 진단'·'심층 진단'(P27-2 사용자 지시. 그 앞은 '자가진단'·'대화 진단'). 두 척도의 리포트 모두(화면·PDF).
 //   해석·요약 문장은 백엔드(self_view)가 같은 낱말로 내려 준다.
-export const SELF_VIEW_WORDS = { title: '초반 자가진단과 대화 진단 비교', self: '자가진단', measured: '대화 진단' } as const;
+export const SELF_VIEW_WORDS = { title: '자가 진단과 심층 진단 비교', self: '자가 진단', measured: '심층 진단' } as const;
 
 // 가점 값 → 사례의 구체성(백엔드 specificity 가 없을 때만 쓴다. 구간은 백엔드 report_scale.py 와 같다)
 export const specificityOf = (starBonus: unknown): string | null => {
