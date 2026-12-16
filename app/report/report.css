@@ -166,8 +166,6 @@
 .fm-report-kpi .k b { color: var(--fm-ink); font-weight: 600; }
 .fm-report-kpi.fm-report-arch h2 { margin: 0; font-size: 18px; }
 .fm-report-kpi.fm-report-arch p { margin-top: 6px; font-size: 13.5px; line-height: 1.65; }
-@media (max-width: 1100px) { .fm-report-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fm-report-kpis .fm-report-arch { grid-column: 1 / -1; } }
-@media (max-width: 767px) { .fm-report-kpis { grid-template-columns: 1fr 1fr; } .fm-report-kpis > :first-child { grid-column: 1 / -1; } }
 
 /* ---------- PDF 캡처 중: html2canvas 가 자간·애니메이션을 잘못 그리는 문제 회피, 화면 전용 요소 숨김 ---------- */
 .fm-pdf-capturing .fm-report-fig, .fm-pdf-capturing .fm-num, .fm-pdf-capturing .fm-eyebrow { letter-spacing: 0 !important; }
@@ -175,10 +173,23 @@
 .fm-pdf-capturing .fm-report-sec { margin-top: 0 !important; }
 .fm-pdf-capturing .chev, .fm-pdf-capturing .fm-click-hint, .fm-pdf-capturing .fm-report-toggle-all { display: none !important; }
 
-/* 핵심 지표: 종합 점수 + 아키타입 두 칸 */
-.fm-report-kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-@media (max-width: 1100px) { .fm-report-kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } .fm-report-kpis .fm-report-arch { grid-column: auto; } }
-@media (max-width: 767px) { .fm-report-kpis { grid-template-columns: 1fr; } }
+/* 핵심 지표: 종합 점수 + 아키타입, 같은 너비 두 칸(600px 이하 한 칸) — (2026-12-16 P29-2) */
+.fm-report-kpis .fm-report-arch { max-width: none; }
+.fm-report-kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.fm-report-kpis .fm-report-kpi { display: flex; flex-direction: column; padding: 24px 26px; }
+.fm-report-kpis .fm-report-kpi .v { font-size: 44px; }
+.fm-report-kpis .fm-report-kpi .v small { font-size: 15px; margin-left: 6px; }
+.fm-report-kpis .lv { margin-top: 16px; display: grid; gap: 4px; }
+.fm-report-kpis .lv b { font-size: 13px; font-weight: 700; color: var(--fm-ink); }
+.fm-report-kpis .lv span { font-size: 15px; line-height: 1.55; font-weight: 600; color: var(--fm-ink); }
+.fm-report-kpis .cap { margin-top: auto; padding-top: 18px; display: grid; gap: 3px; }
+.fm-report-kpis .fm-report-arch h2 { font-size: 22px; }
+.fm-report-kpis .fm-report-arch p { margin-top: 8px; font-size: 14px; }
+.fm-report-kpis .kw { margin-top: auto; padding-top: 18px; }
+.fm-report-kpis .kw-t { margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--fm-gray-500); }
+.fm-report-kpis .kw-l { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-report-kpis .kw .fm-chip { color: var(--fm-ink); }
+@media (max-width: 600px) { .fm-report-kpis { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- 04 다음 단계 ---------- */
 .fm-next { display: grid; gap: 16px; }

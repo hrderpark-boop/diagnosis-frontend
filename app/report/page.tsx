@@ -1131,12 +1131,21 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
           const official = cov ? (cov.composite_mode ? cov.composite_mode === 'official' : !!cov.composite_shown) : true;
           const measuredCnt = cov?.measured_total ?? cov?.measured ?? 0;
           const hasScore = typeof report.total_score === 'number' && (!cov || measuredCnt > 0);
-          const note = cov?.composite_note
-            || `${cov?.total ?? 26}개 지표 중 ${measuredCnt}개 확인`;
+          // (2026-12-16 P29-2) 사례로 확인한 하위역량 수 = 점수가 있는 칸 - 사례 미확인 칸. 미확인 수가 없는 예전 리포트는 측정 수만 적는다.
+          const covTotal = cov?.total ?? 26;
+          const unconfirmedCnt: number | null = typeof cov?.unconfirmed_total === 'number' ? cov.unconfirmed_total : null;
+          const confirmedCnt = unconfirmedCnt === null ? null : Math.max(0, (cov?.measured ?? measuredCnt) - unconfirmedCnt);
+          const confirmedText = confirmedCnt === null ? null
+            : confirmedCnt >= covTotal ? `${covTotal}개 하위역량 모두 사례 확인`
+            : `${covTotal}개 하위역량 중 ${confirmedCnt}개 사례 확인`;
+          const note = cov?.composite_note || confirmedText
+            || `${covTotal}개 지표 중 ${measuredCnt}개 확인`;
           return (
             <>
-              {/* ── 핵심 지표 한 줄: 종합 점수 · 리더십 아키타입 (강화·개선 역량과 추천 교육은 리포트 끝 04 다음 단계) ── */}
+              {/* ── 핵심 지표: 같은 너비 두 칸 - 종합 점수(단계의 뜻) · 리더십 아키타입(핵심 키워드) (2026-12-16 P29-2) ── */}
               {(() => {
+                const kws: string[] = (report.top_keywords || [])
+                  .map((k: string | { keyword?: string }) => (typeof k === 'string' ? k : k?.keyword ?? '')).filter(Boolean).slice(0, 5);
                 return (
                   <section className="print-section fm-report-kpis pdf-unit" aria-label="핵심 지표">
                     <div className="fm-card fm-report-kpi print:break-inside-avoid">
@@ -1144,19 +1153,16 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                       <div className={`v fm-report-fig ${official ? '' : 'ref'}`}>
                         {hasScore ? Number(totalRoll.values[0] ?? report.total_score).toFixed(1) : '—'}<small>/ {maxScore.toFixed(1)}</small>
                       </div>
-                      {/* (2026-12-10 P26-6) 5점 척도 리포트: 점수 옆에 단계의 뜻 한 줄(내림한 단계 기준) */}
+                      {/* (2026-12-10 P26-6) 5점 척도 리포트: 단계의 뜻 한 줄(내림한 단계 기준) */}
                       {scale5 && hasScore && scaleInfo?.overall && (
-                        <div className="k"><b>{scaleInfo.overall.label}</b> · {scaleInfo.overall.meaning}</div>
+                        <div className="lv"><b>{scaleInfo.overall.label}</b><span className="break-keep">{scaleInfo.overall.meaning}</span></div>
                       )}
-                      <div className="k fm-caption">
-                        {scale5 ? '측정된 영역 점수의 평균' : '측정된 역량의 심층 평가 평균'}
-                        <span className="block mt-1">{scale5 ? s5Caption(scaleInfo, 'overall') : '행동 지표 4.0 만점 + 가점(STAR 완성도) 최대 0.5'}</span>
-                        {typeof cov?.unconfirmed_total === 'number' && cov.unconfirmed_total > 0 && (
-                          <span className="block">사례 미확인 {cov.unconfirmed_total}건은 1.0 으로 계산</span>
-                        )}
-                        {!official && <span className="fm-chip tint ml-2 align-middle">{cov?.composite_badge || '참고치'}</span>}
-                        {/* (2026-11-06 P7-2) 26칸 전부 점수 — '탐색 N/26' 표기 삭제, 측정만 */}
-                        {cov && typeof cov.measured === 'number' && <span className="block mt-1">측정 {cov.measured}/{cov.total} 하위역량</span>}
+                      <div className="cap fm-caption break-keep">
+                        <span>{scale5 ? s5Caption(scaleInfo, 'overall') : '측정된 역량의 심층 평가 평균 · 행동 지표 4.0 만점 + 가점(STAR 완성도) 최대 0.5'}</span>
+                        {confirmedText
+                          ? <span>{confirmedText}{unconfirmedCnt ? ` · 미확인 ${unconfirmedCnt}건은 1.0으로 계산` : ''}</span>
+                          : cov && typeof cov.measured === 'number' && <span>{cov.measured}/{cov.total} 하위역량 측정</span>}
+                        {!official && <span><span className="fm-chip tint">{cov?.composite_badge || '참고치'}</span></span>}
                       </div>
                     </div>
                     {report.archetype && (
@@ -1164,6 +1170,12 @@ Array.isArray(report.idp) && report.idp.length > 0 ? (
                         <div className="kk">리더십 아키타입</div>
                         <h2 className="break-keep">{report.archetype.name}</h2>
                         <p className="break-keep">{report.archetype.description}</p>
+                        {kws.length > 0 && (
+                          <div className="kw">
+                            <div className="kw-t">핵심 키워드</div>
+                            <div className="kw-l">{kws.map((k) => <span key={k} className="fm-chip">{k}</span>)}</div>
+                          </div>
+                        )}
                       </aside>
                     )}
                   </section>
